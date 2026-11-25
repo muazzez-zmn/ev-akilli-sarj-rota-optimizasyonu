@@ -1,4 +1,4 @@
-"""OCM kayıtlarını ortak istasyon şemasına çevirme ve kalite denetimi (issue #2, #6).
+"""OCM ve OpenStreetMap kayıtlarını ortak istasyon şemasına çevirme ve kalite denetimi (issue #2, #6).
 
 Bir OCM "POI" birden çok bağlantı (connection) içerir. Her POI bir istasyon satırı olur:
 araçla uyumluluk için konektör kümesi, en yüksek DC (yoksa AC) gücü, soket sayısı.
@@ -85,7 +85,97 @@ def normalize_ocm(pois, ref, fetched_at=None):
                      "operational": operational, "last_verified": verified, "data_age_days": age,
                      "source": "Open Charge Map"})
     df = pd.DataFrame(rows, columns=COLUMNS)
-    # Yinelenen konum: 50 m içinde ve aynı operatör → en yüksek güçlü olan tutulur
+    return _dedupe(df, report)
+
+
+# ---------------------------------------------------------------- OpenStreetMap
+OSM_SOCKETS = {"type2_combo": "CCS2", "chademo": "CHADEMO", "type2": "TYPE2", "type2_cable": "TYPE2"}
+
+
+def parse_power_kw(value) -> float | None:
+    """'120 kW', '22kW', '50000 W', '150' (kW varsayılır), '50;120' (en büyüğü) → kW."""
+    if value is None:
+        return None
+    best = None
+    for part in str(value).replace(",", ".").split(";"):
+        s = part.strip().lower().replace(" ", "")
+        num = "".join(ch for ch in s if ch.isdigit() or ch == ".")
+        if not num:
+            continue
+        try:
+            x = float(num)
+        except ValueError:
+            continue
+        if s.endswith("mw"):
+            x *= 1000
+        elif s.endswith("w") and not s.endswith("kw"):
+            x /= 1000
+        best = x if best is None else max(best, x)
+    return best
+
+
+def normalize_osm(elements, fetched_at=None):
+    """Overpass `out center meta` öğeleri → ortak istasyon şeması + kalite raporu."""
+    fetched_at = fetched_at or datetime.now(timezone.utc)
+    report = {"no_coordinates": 0, "no_known_connector": 0, "bad_power": 0, "duplicate_location": 0,
+              "private_access": 0}
+    rows = []
+    for e in elements:
+        tags = e.get("tags") or {}
+        lat = e.get("lat", (e.get("center") or {}).get("lat"))
+        lon = e.get("lon", (e.get("center") or {}).get("lon"))
+        if lat is None or lon is None:
+            report["no_coordinates"] += 1
+            continue
+        if tags.get("access") in ("private", "no"):
+            report["private_access"] += 1
+            continue
+        conns, dc_kw, ac_kw, sockets, bad = set(), 0.0, 0.0, 0, False
+        for key, code in OSM_SOCKETS.items():
+            n = tags.get(f"socket:{key}")
+            if n in (None, "no", "0"):
+                continue
+            kw = parse_power_kw(tags.get(f"socket:{key}:output"))
+            if kw is not None and not (0 < kw <= 400):
+                bad = True
+                continue
+            conns.add(code)
+            try:
+                sockets += int(n)
+            except ValueError:
+                sockets += 1
+            if kw:
+                if code in ("CCS2", "CHADEMO"):
+                    dc_kw = max(dc_kw, kw)
+                else:
+                    ac_kw = max(ac_kw, kw)
+        if not conns:
+            report["bad_power" if bad else "no_known_connector"] += 1
+            continue
+        stamp = tags.get("check_date") or tags.get("survey:date") or e.get("timestamp")
+        age = None
+        if stamp:
+            try:
+                t = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+                age = (fetched_at - t).days
+            except ValueError:
+                age = None
+        dc = bool(conns & {"CCS2", "CHADEMO"})
+        rows.append({"station_id": f"OSM-{e['type'][0]}{e['id']}",
+                     "name": tags.get("name") or tags.get("operator") or f"OSM {e['id']}",
+                     "lat": float(lat), "lon": float(lon),
+                     "operator": (tags.get("operator") or tags.get("brand") or "bilinmiyor").strip(),
+                     "connectors": "|".join(sorted(conns)), "dc": dc,
+                     "power_kw": (dc_kw or None) if dc else (ac_kw or None), "sockets": sockets,
+                     "operational": None if tags.get("disused") is None else False,
+                     "last_verified": stamp, "data_age_days": age, "source": "OpenStreetMap"})
+    df = pd.DataFrame(rows, columns=COLUMNS)
+    return _dedupe(df, report)
+
+
+def _dedupe(df, report):
+    """50 m içinde ve aynı operatördeki kayıtlardan en yüksek güçlü olanı tutar."""
     df = df.sort_values("power_kw", ascending=False, na_position="last").reset_index(drop=True)
     keep = []
     for i, r in df.iterrows():
