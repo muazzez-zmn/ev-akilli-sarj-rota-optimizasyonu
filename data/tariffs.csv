@@ -1,3 +1,16 @@
-operator,operator_key,kind,price_try_per_kwh,currency,unit,vat_included,valid_from,valid_to,source_url,collected_at,note
-VARSAYILAN,*,DC,11.00,TRY,kWh,True,2026-01-01,,,2026-11-25,"DOĞRULANMADI: yer tutucu; #4'te operatör tarifeleriyle değiştirilecek"
-VARSAYILAN,*,AC,8.00,TRY,kWh,True,2026-01-01,,,2026-11-25,"DOĞRULANMADI: yer tutucu; #4'te operatör tarifeleriyle değiştirilecek"
+operator,operator_key,kind,min_kw,max_kw,price_try_per_kwh,currency,unit,vat_included,valid_from,valid_to,source_url,collected_at,note
+ZES,zes|zorlu,AC,,,10.99,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak (derleme); operatör sayfasıyla doğrulanmalı
+ZES,zes|zorlu,DC,,180,12.99,TRY,kWh,True,2026-08-10,,https://www.araclo.com/elektrikli-arac-sarj-tarifeleri/zes,2026-11-25,ikincil kaynak; 180 kW altı DC kademesi
+ZES,zes|zorlu,DC,180,,16.49,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak; yüksek güçlü (HPC) DC
+Eşarj,eşarj|esarj|e-şarj|e-sarj,AC,,,9.90,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+Eşarj,eşarj|esarj|e-şarj|e-sarj,DC,,,13.50,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak; yüksek tarife
+Trugo,trugo|togg,AC,,,9.95,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak; standart tarife
+Trugo,trugo|togg,DC,,,14.98,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak; seçili istasyonlarda lokasyona özel fiyat olabilir
+Voltrun,voltrun,AC,,,9.90,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+Voltrun,voltrun,DC,,,12.90,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+Tesla Supercharger,tesla,DC,,,13.00,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak; Tesla dışı araçlar
+Petrol Ofisi e-POwer,petrol ofisi|e-power|epower,AC,,,8.99,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+Petrol Ofisi e-POwer,petrol ofisi|e-power|epower,DC,,,11.99,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+En Yakıt,en yakıt|enyakıt|enyakit|en yakit,DC,,,14.90,TRY,kWh,True,2026-10-04,,https://www.karekod.org/blog/?p=18126,2026-11-25,ikincil kaynak
+VARSAYILAN,*,DC,,,13.25,TRY,kWh,True,2026-10-04,,,2026-11-25,"eşleşmeyen operatör: yukarıdaki DC fiyatlarının medyanı (varsayım)"
+VARSAYILAN,*,AC,,,9.90,TRY,kWh,True,2026-10-04,,,2026-11-25,"eşleşmeyen operatör: yukarıdaki AC fiyatlarının medyanı (varsayım)"
