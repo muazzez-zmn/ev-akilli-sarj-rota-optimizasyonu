@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
 .venv/
-data/stations/*.json
+# ham API yanıtları büyük: depoya değil Actions artifact'ına (manifestte SHA-256 var)
+data/stations/*_TR_????????.json
