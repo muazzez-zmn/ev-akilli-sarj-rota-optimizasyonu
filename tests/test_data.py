@@ -10,7 +10,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from yolenerji.scenarios import load_network, load_tariffs, price_for  # noqa: E402
-from yolenerji.stations import connector_code, normalize_ocm  # noqa: E402
+from yolenerji.stations import connector_code, normalize_ocm, normalize_osm, parse_power_kw  # noqa: E402
 
 REF = {"ConnectionTypes": [{"ID": 33, "Title": "CCS (Type 2)"}, {"ID": 2, "Title": "CHAdeMO"},
                            {"ID": 25, "Title": "Type 2 (Socket Only)"}, {"ID": 1, "Title": "Type 1 (J1772)"}],
@@ -53,6 +53,40 @@ class OcmTests(unittest.TestCase):
         self.assertEqual(rep["not_operational"], 1)
 
 
+class OsmTests(unittest.TestCase):
+    def test_power_parsing(self):
+        self.assertEqual(parse_power_kw("120 kW"), 120)
+        self.assertEqual(parse_power_kw("22kW"), 22)
+        self.assertEqual(parse_power_kw("50000 W"), 50)
+        self.assertEqual(parse_power_kw("50;150 kW"), 150)
+        self.assertIsNone(parse_power_kw(None))
+        self.assertIsNone(parse_power_kw("bilinmiyor"))
+
+    def test_normalize_osm(self):
+        el = [
+            {"type": "node", "id": 1, "lat": 40.0, "lon": 30.0, "timestamp": "2026-05-25T00:00:00Z",
+             "tags": {"amenity": "charging_station", "operator": "ZES", "socket:type2_combo": "2",
+                      "socket:type2_combo:output": "180 kW", "socket:type2": "1", "socket:type2:output": "22 kW"}},
+            {"type": "way", "id": 2, "center": {"lat": 41.0, "lon": 29.0},
+             "tags": {"amenity": "charging_station", "socket:type2": "2", "socket:type2:output": "22 kW"}},
+            {"type": "node", "id": 3, "lat": 40.0001, "lon": 30.0001,
+             "tags": {"operator": "ZES", "socket:type2_combo": "1", "socket:type2_combo:output": "60 kW"}},
+            {"type": "node", "id": 4, "lat": 39.0, "lon": 32.0, "tags": {"access": "private", "socket:type2": "1"}},
+            {"type": "node", "id": 5, "lat": 39.5, "lon": 32.5, "tags": {"amenity": "charging_station"}},
+            {"type": "node", "id": 6, "lat": 39.6, "lon": 32.6, "tags": {"socket:type2_combo": "1",
+                                                                          "socket:type2_combo:output": "5000 kW"}},
+        ]
+        df, rep = normalize_osm(el, fetched_at=pd.Timestamp("2026-11-25", tz="UTC").to_pydatetime())
+        self.assertEqual(set(df.station_id), {"OSM-n1", "OSM-w2"})
+        one = df.set_index("station_id").loc["OSM-n1"]
+        self.assertEqual((one.connectors, one.power_kw, bool(one.dc), one.sockets), ("CCS2|TYPE2", 180, True, 3))
+        self.assertEqual(one.data_age_days, 184)
+        two = df.set_index("station_id").loc["OSM-w2"]
+        self.assertEqual((two.connectors, two.power_kw, bool(two.dc)), ("TYPE2", 22, False))
+        self.assertEqual((rep["duplicate_location"], rep["private_access"], rep["no_known_connector"], rep["bad_power"]),
+                         (1, 1, 1, 1))
+
+
 class TariffNetworkTests(unittest.TestCase):
     def test_tariff_lookup_and_default(self):
         t = pd.DataFrame([
@@ -64,6 +98,16 @@ class TariffNetworkTests(unittest.TestCase):
         self.assertEqual(price_for({"dc": True, "operator": "Başka"}, t), (11.0, "varsayılan"))
         with self.assertRaises(ValueError):
             price_for({"dc": False, "operator": "ZES"}, t)
+
+    def test_real_tariff_table_tiers_and_aliases(self):
+        t = load_tariffs(Path(__file__).resolve().parents[1] / "data/tariffs.csv", "2026-11-25")
+        self.assertEqual(price_for({"dc": True, "operator": "ZES", "power_kw": 120}, t)[0], 12.99)
+        self.assertEqual(price_for({"dc": True, "operator": "Zorlu Enerji (ZES)", "power_kw": 180}, t)[0], 16.49)
+        self.assertEqual(price_for({"dc": True, "operator": "ZES", "power_kw": None}, t)[0], 12.99)
+        self.assertEqual(price_for({"dc": True, "operator": "Eşarj", "power_kw": 60}, t), (13.5, "Eşarj"))
+        self.assertEqual(price_for({"dc": False, "operator": "Trugo", "power_kw": 22}, t), (9.95, "Trugo"))
+        self.assertEqual(price_for({"dc": True, "operator": "Bilinmeyen A.Ş.", "power_kw": 60}, t)[1], "varsayılan")
+        self.assertTrue(t.source_url.notna()[t.operator_key != "*"].all())
 
     def test_tariff_validity_window(self):
         with tempfile.TemporaryDirectory() as d:
