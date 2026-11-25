@@ -1,0 +1,23 @@
+{
+  "source": "OpenStreetMap (Overpass API)",
+  "endpoint": "https://overpass.kumi.systems/api/interpreter",
+  "query": "[out:json][timeout:300];\narea[\"ISO3166-1\"=\"TR\"][admin_level=2]->.tr;\n(node[\"amenity\"=\"charging_station\"](area.tr);\n way[\"amenity\"=\"charging_station\"](area.tr););\nout center meta;",
+  "osm_base": "2026-05-31T22:37:44Z",
+  "fetched_at": "2026-11-25T13:06:14.577091+00:00",
+  "raw_records": 661,
+  "kept": 286,
+  "dc_stations": 61,
+  "quality": {
+    "no_coordinates": 0,
+    "no_known_connector": 356,
+    "bad_power": 0,
+    "duplicate_location": 7,
+    "private_access": 12,
+    "missing_power": 235
+  },
+  "files": {
+    "osm_TR_20261125.json": "0aae34a58f1a1488e06f81067c5df0b7886cc193549662e234c956a6703642fe",
+    "osm_TR_20261125.csv": "da44d626eb40718a74c157744373492e097f9dcd607562793158f873fefbeac4"
+  },
+  "license": "© OpenStreetMap katkıcıları, ODbL 1.0 — https://www.openstreetmap.org/copyright"
+}
