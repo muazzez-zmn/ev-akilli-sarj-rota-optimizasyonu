@@ -1,0 +1,3 @@
+operator,operator_key,kind,price_try_per_kwh,currency,unit,vat_included,valid_from,valid_to,source_url,collected_at,note
+VARSAYILAN,*,DC,11.00,TRY,kWh,True,2026-01-01,,,2026-11-25,"DOĞRULANMADI: yer tutucu; #4'te operatör tarifeleriyle değiştirilecek"
+VARSAYILAN,*,AC,8.00,TRY,kWh,True,2026-01-01,,,2026-11-25,"DOĞRULANMADI: yer tutucu; #4'te operatör tarifeleriyle değiştirilecek"
