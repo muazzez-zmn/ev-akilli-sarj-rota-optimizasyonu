@@ -6,6 +6,7 @@ Eşlenemeyen konektör, fiziksel olmayan güç ve yinelenen konum ayıklanır; s
 """
 from datetime import datetime, timezone
 import math
+import re
 
 import pandas as pd
 
@@ -93,26 +94,24 @@ OSM_SOCKETS = {"type2_combo": "CCS2", "chademo": "CHADEMO", "type2": "TYPE2", "t
 
 
 def parse_power_kw(value) -> float | None:
-    """'120 kW', '22kW', '50000 W', '150' (kW varsayılır), '50;120' (en büyüğü) → kW."""
+    """Güç metninden en yüksek kW değerini çıkarır; aralık ve birden çok soketi destekler."""
     if value is None:
         return None
     best = None
-    for part in str(value).replace(",", ".").split(";"):
-        s = part.strip().lower().replace(" ", "")
-        num = "".join(ch for ch in s if ch.isdigit() or ch == ".")
-        if not num:
-            continue
+    # Sayıları tek tek okumak; "50-150 kW" ve "2x22 kW" gibi değerlerin
+    # yanlışlıkla 50150 veya 222 olarak birleştirilmesini önler.
+    for number, unit in re.findall(r"(\d+(?:[.,]\d+)?)\s*(mw|kw|w)?", str(value), flags=re.IGNORECASE):
         try:
-            x = float(num)
+            x = float(number.replace(",", "."))
         except ValueError:
             continue
-        if s.endswith("mw"):
+        unit = unit.lower()
+        if unit == "mw":
             x *= 1000
-        elif s.endswith("w") and not s.endswith("kw"):
+        elif unit == "w":
             x /= 1000
         best = x if best is None else max(best, x)
     return best
-
 
 def normalize_osm(elements, fetched_at=None):
     """Overpass `out center meta` öğeleri → ortak istasyon şeması + kalite raporu."""

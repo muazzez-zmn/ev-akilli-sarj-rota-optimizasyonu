@@ -59,6 +59,9 @@ class OsmTests(unittest.TestCase):
         self.assertEqual(parse_power_kw("22kW"), 22)
         self.assertEqual(parse_power_kw("50000 W"), 50)
         self.assertEqual(parse_power_kw("50;150 kW"), 150)
+        self.assertEqual(parse_power_kw("50-150 kW"), 150)
+        self.assertEqual(parse_power_kw("2 x 22 kW"), 22)
+        self.assertEqual(parse_power_kw("1.5 MW"), 1500)
         self.assertIsNone(parse_power_kw(None))
         self.assertIsNone(parse_power_kw("bilinmiyor"))
 
