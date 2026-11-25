@@ -1,4 +1,4 @@
-"""Senaryo ağı: OSRM rotası + koridordaki OCM istasyonları + OSRM mesafe/süre tablosu (issue #3).
+"""Senaryo ağı: OSRM rotası + koridordaki istasyonlar (OSM/OCM) + OSRM mesafe/süre tablosu (issue #3).
 
 Kullanım:  python scripts/build_network.py --stations data/stations/ocm_TR_YYYYMMDD.csv [--osrm URL]
 Çıktı: data/networks/<senaryo>.json (+ manifest alanları içinde).
@@ -81,7 +81,9 @@ def build(name, stations_csv, base, buffer_km):
         "meta": {"osrm": base, "profile": "driving", "built_at": datetime.now(timezone.utc).isoformat(),
                  "route_km": route["distance"] / 1000.0, "route_min": route["duration"] / 60.0,
                  "buffer_km": buffer_km, "stations_csv": str(stations_csv),
-                 "attribution": "© OpenStreetMap katkıcıları (ODbL); istasyonlar: Open Charge Map"},
+                 "route_geometry": [[round(a, 5), round(b, 5)] for a, b in line],
+                 "attribution": "Yol ağı © OpenStreetMap katkıcıları (ODbL); istasyonlar: "
+                                + ", ".join(sorted(set(map(str, cand.source))))},
     }
     out = Path("data/networks")
     out.mkdir(parents=True, exist_ok=True)
