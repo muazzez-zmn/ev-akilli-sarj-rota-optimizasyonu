@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import math
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -30,12 +31,27 @@ def get_network(name):
     return _NETWORKS[name]
 
 
+def source_manifest(net):
+    """Return the manifest for the exact station CSV used to build this route network."""
+    csv_path = net.meta.get("stations_csv")
+    if not csv_path:
+        return {}
+    path = Path(csv_path)
+    if not path.is_absolute():
+        path = ROOT / path
+    manifest_path = path.with_name(path.stem + ".manifest.json")
+    try:
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
 def clean(value):
     if isinstance(value, dict):
         return {str(k): clean(v) for k, v in value.items() if k != "plan"}
-    if isinstance((value), (list, tuple)):
+    if isinstance(value, (list, tuple)):
         return [clean(v) for v in value]
-    if isinstance(value, (np.integer,)):
+    if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, (np.floating, float)):
         return None if not math.isfinite(float(value)) else float(value)
@@ -60,7 +76,7 @@ def config():
         "scenarios": scenarios,
         "profiles": [{"id": key, "name": value.name} for key, value in PROFILES.items()],
         "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
-        "data_status": "snapshot",
+        "data_status": "dated snapshot",
     })
 
 
@@ -109,6 +125,7 @@ def plan():
         "data_age_days": station.data_age_days,
         "selected": any(row.get("İstasyon") == station.name for row in stops),
     } for station in net.stations]
+    manifest = source_manifest(net)
     return jsonify(clean({
         "feasible": True,
         "chosen": {key: chosen.get(key) for key in (
@@ -125,6 +142,9 @@ def plan():
             "destination": net.meta.get("dest_name", name.split("-")[-1].title()),
             "route_km": net.meta.get("route_km"),
             "built_at": net.meta.get("built_at"),
+            "snapshot_fetched_at": manifest.get("fetched_at"),
+            "source_data_cutoff": manifest.get("osm_base"),
+            "snapshot_source": manifest.get("source"),
             "station_count": len(stations),
             "data_sources": net.meta.get("attribution"),
         },
