@@ -62,7 +62,7 @@
     <div class="card route-list"><div class="list-head"><div><h3 class="card-title">Önerilen şarj durakları</h3><div class="sub">Şarj miktarı ve istasyon bilgisi</div></div><span class="count" id="stop-summary"></span></div><div id="stops"><div class="empty">Rota hesaplanıyor…</div></div></div>
    </div>
    <div class="card table-card" id="stations"><div class="table-head"><div><h3 class="card-title">Rota üzerindeki istasyonlar</h3><div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görün.</div></div><span class="tag" id="station-count">0 istasyon</span></div><table class="table"><thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead><tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody></table></div>
-   <div class="sub" id="about" style="text-align:center;margin:20px 0">Yol ve harita verisi © OpenStreetMap katkıcıları · Harita © CARTO · Bekleme profili simülasyondur · Bu araç canlı navigasyon değildir.</div>
+   <div class="sub" id="about" style="text-align:center;margin:20px 0">Yol ve harita verisi © OpenStreetMap katkıcıları · Harita © OpenStreetMap contributors · Bekleme profili simülasyondur · Bu araç canlı navigasyon değildir.</div>
   </section>
  </div>
 </main></div><div class="toast" id="toast"></div>
@@ -73,7 +73,7 @@ const labels={'istanbul-ankara':'İstanbul → Ankara','istanbul-izmir':'İstanb
 function notify(msg){const t=$('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 function fmt(n,d=0){return Number(n||0).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function timeText(min){return Math.floor(min/60)+' sa '+Math.round(min%60)+' dk'}
-function initMap(){map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([39,35],6);L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map)}
+function initMap(){map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([39,35],6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map)}
 function clearMap(){if(routeLayer)map.removeLayer(routeLayer);markers.forEach(m=>map.removeLayer(m));markers=[]}
 function drawMap(data){clearMap();if(data.geometry?.length>1){routeLayer=L.polyline(data.geometry,{color:'#14744e',weight:5,opacity:.9,lineCap:'round'}).addTo(map);map.fitBounds(routeLayer.getBounds().pad(.13))}
 const selected=data.stations.filter(s=>s.selected);data.stations.forEach(s=>{const chosen=s.selected;const m=L.circleMarker([s.lat,s.lon],{radius:chosen?8:5,color:chosen?'#fff':'#fff',weight:2,fillColor:chosen?'#f2a338':'#4b9d70',fillOpacity:.95}).addTo(map);m.bindPopup('<b>'+s.name+'</b><br>'+s.operator+' · '+(s.dc?'DC':'AC')+' '+fmt(s.power_kw)+' kW<br>'+s.connectors.join(', ')+'<br>Model fiyatı: '+fmt(s.price,2)+' ₺/kWh<br>Kaynak: '+s.source+'<br>Veri yaşı: '+(s.data_age_days==null?'bilinmiyor':fmt(s.data_age_days)+' gün'));markers.push(m)});if(!data.geometry?.length)map.setView([39,35],6)}
