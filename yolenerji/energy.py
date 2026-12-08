@@ -76,13 +76,14 @@ class EnergyModel:
     """Bir ağ, araç ve sıcaklık için kenar tüketim matrisi (kWh) ve SoC kullanımı (yüzde puan)."""
 
     def __init__(self, net, vehicle, body: Body, temp_c: float = T_REF_C, hvac: bool = True,
-                 elevation=None):
+                 elevation=None, v_ref_kmh: float = V_REF_KMH):
         self.net, self.vehicle, self.body, self.temp_c, self.hvac = net, vehicle, body, float(temp_c), hvac
+        self.v_ref = float(v_ref_kmh)
         elev = elevation if elevation is not None else net.meta.get("elev_m")
         self.elev = None if elev is None else np.asarray(elev, dtype=float)
         if self.elev is not None and self.elev.shape != (net.n,):
             raise ValueError("Yükseklik dizisi düğüm sayısıyla uyuşmuyor")
-        self.k = vehicle.consumption_kwh_per_100km / 100.0 / self._flat_kwh_per_km(V_REF_KMH)
+        self.k = vehicle.consumption_kwh_per_100km / 100.0 / self._flat_kwh_per_km(self.v_ref)
         self.kwh = self._matrix()
         self.soc = 100.0 * self.kwh / vehicle.usable_kwh
 
@@ -94,7 +95,7 @@ class EnergyModel:
     def _matrix(self):
         km, minutes = self.net.km, self.net.minutes
         with np.errstate(divide="ignore", invalid="ignore"):
-            v = np.where(minutes > 0, km / (minutes / 60.0), V_REF_KMH)
+            v = np.where(minutes > 0, km / (minutes / 60.0), self.v_ref)
         v = np.clip(v, 20.0, 140.0)
         e = self.k * self._flat_kwh_per_km(v) * km * temperature_factor(self.temp_c)
         if self.hvac:

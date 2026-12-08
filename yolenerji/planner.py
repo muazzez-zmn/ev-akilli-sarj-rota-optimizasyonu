@@ -21,7 +21,7 @@ from .energy import BODIES, T_REF_C, ConstantEnergy, EnergyModel
 from .evaluate import energy_adjusted_cost, plan_cheapest, plan_shortest_greedy, simulate
 from .network import ORIGIN
 from .robust import monte_carlo
-from .search import Params, choose, legs, search, summarize
+from .search import Params, choose, legs, search_relaxed as search, summarize
 from .wear import WearModel
 
 STRATEGY_LABELS = {

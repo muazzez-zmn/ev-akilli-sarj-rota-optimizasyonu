@@ -12,9 +12,9 @@ from yolenerji.carbon import ConstantCarbon, HourlyCarbon, IPCC_LIFECYCLE, mix_i
 from yolenerji.energy import (BODIES, T_COLD_C, T_HOT_C, T_REF_C, V_REF_KMH, ConstantEnergy,  # noqa: E402
                               EnergyModel, hvac_kw, temperature_factor)
 from yolenerji.evaluate import plan_search, simulate  # noqa: E402
-from yolenerji.network import DEST, ORIGIN, Network, synthetic_corridor  # noqa: E402
+from yolenerji.network import DEST, ORIGIN, Network, Station, synthetic_corridor  # noqa: E402
 from yolenerji.robust import backup_need, monte_carlo  # noqa: E402
-from yolenerji.search import Params, choose, legs, search, summarize  # noqa: E402
+from yolenerji.search import Params, choose, legs, search, search_relaxed, summarize  # noqa: E402
 from yolenerji.vehicle import PROFILES  # noqa: E402
 from yolenerji.waiting import ConstantWaiting, SyntheticHourly  # noqa: E402
 from yolenerji.wear import WearModel, crate_stress  # noqa: E402
@@ -41,6 +41,22 @@ def hourly_table(lo=250.0, hi=550.0):
             g = lo if 10 <= h <= 15 else hi
             rows.append({"month": m, "hour": h, "g_per_kwh": g})
     return pd.DataFrame(rows)
+
+
+class RelaxedTargetTests(unittest.TestCase):
+    def test_relaxed_search_charges_above_90_only_when_needed(self):
+        v = PROFILES["kompakt"]                       # 50 kWh, 16 kWh/100 km: %100 ≈ 312 km
+        st = Station("S", "S", 39.0, 30.1, "op", 150, True, frozenset({"CCS2"}), 10.0)
+        km = np.array([[0, 300, 30], [300, 0, 270], [30, 270, 0]], dtype=float)  # ORIGIN, DEST, S
+        net = Network((39.0, 30.0), (39.0, 33.0), [st], km, km / 90 * 60)
+        p = Params(arrival_floor=10.0)                # S → varış 270 km = %86,4 + %10 taban > %90
+        self.assertEqual(search(net, v, 80, ConstantWaiting(0), p), [])
+        front = search_relaxed(net, v, 80, ConstantWaiting(0), p)
+        self.assertTrue(front)
+        self.assertGreater(summarize(front[0], net)["plan"][0][1], 90.0)
+        km[1, 2] = km[2, 1] = 150                     # kolay ağ: %90 sınırı korunur
+        easy = search_relaxed(Network((39.0, 30.0), (39.0, 33.0), [st], km, km / 90 * 60), v, 80, ConstantWaiting(0), p)
+        self.assertTrue(all(t <= 90.0 for r in easy for _, t in summarize(r, net)["plan"]))
 
 
 class EnergyTests(unittest.TestCase):
