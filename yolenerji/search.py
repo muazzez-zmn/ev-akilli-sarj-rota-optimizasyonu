@@ -12,7 +12,7 @@ azami durak; bir istasyon en fazla bir kez.
 Baskınlık: aynı düğümde süre ≤, ücret ≤ ve SoC ≥ olan etiket diğerini eler. Varışta (süre, ücret)
 Pareto cephesi döner. Süre ve ücret yalnız artabildiği için varış cephesiyle budama güvenlidir.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import heapq
 import itertools
 import math
@@ -208,6 +208,19 @@ def search(net, vehicle, soc0, waiting, params=Params(), price_of=None, energy=N
                             lab.path | {v}, lab, leg, co2=co2, fee=fee, wear=wr)
                 admit(new)
     return sorted(results, key=lambda r: (r.time, r.cost))
+
+
+def search_relaxed(net, vehicle, soc0, waiting, params=Params(), **kw):
+    """`search`; cephe boşsa durak başına azami hedefi %100'e çıkararak bir kez daha dener.
+
+    %90 sınırı konfor/hız tercihidir (DC şarj %90 üstünde çok yavaşlar). Soğukta ya da uzun ayaklarda
+    tek ayak %90'dan fazlasını gerektirebilir; sürücü o durumda %100'e şarj eder. Baz çizgiler
+    (açgözlü, en ucuz) zaten gerekeni %100'e kadar şarj ettiğinden adil karşılaştırma için gereklidir.
+    """
+    front = search(net, vehicle, soc0, waiting, params, **kw)
+    if not front and params.max_target < 100.0:
+        front = search(net, vehicle, soc0, waiting, replace(params, max_target=100.0), **kw)
+    return front
 
 
 def _frange(a, b, step):

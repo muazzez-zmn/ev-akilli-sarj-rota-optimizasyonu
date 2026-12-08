@@ -39,7 +39,7 @@ from yolenerji.evaluate import energy_adjusted_cost, plan_cheapest, plan_shortes
 from yolenerji.network import synthetic_corridor
 from yolenerji.robust import monte_carlo
 from yolenerji.scenarios import load_network
-from yolenerji.search import Params, choose, search, summarize
+from yolenerji.search import Params, choose, search_relaxed as search, summarize
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
 from yolenerji.wear import WearModel
