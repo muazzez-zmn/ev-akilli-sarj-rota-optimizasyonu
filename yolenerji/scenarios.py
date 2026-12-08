@@ -72,13 +72,17 @@ def load_network(path, tariffs=None):
     for r in d["stations"]:
         price, matched = price_for(r, tariffs)
         power = r.get("power_kw")
-        if power is None or not np.isfinite(power):
-            power = 50.0 if r["dc"] else 22.0  # eksik güç: sınıf varsayılanı (kalite raporunda sayılır)
+        power_assumed = power is None or not np.isfinite(power)
+        if power_assumed:
+            power = 50.0 if r["dc"] else 22.0  # yalnız kaba planlama varsayımı; ölçülmüş istasyon gücü değildir
         name = r["name"] if isinstance(r.get("name"), str) and r["name"] else r["station_id"]
+        source = f"{r.get('source') or 'bilinmiyor'}; tarife: {matched}"
+        if power_assumed:
+            source += f"; güç varsayımı: {power:g} kW"
         stations.append(Station(r["station_id"], name, r["lat"], r["lon"], str(r["operator"]), float(power),
                                 bool(r["dc"]), frozenset(str(r["connectors"]).split("|")), price,
                                 float(r["data_age_days"]) if r.get("data_age_days") is not None else float("nan"),
-                                source=f"{r.get('source') or 'bilinmiyor'}; tarife: {matched}"))
+                                source=source))
     return Network(tuple(d["origin"]), tuple(d["dest"]), stations, np.array(d["km"]), np.array(d["minutes"]),
                    meta={**d["meta"], "scenario": d["scenario"], "origin_name": d["origin_name"],
                          "dest_name": d["dest_name"]})
