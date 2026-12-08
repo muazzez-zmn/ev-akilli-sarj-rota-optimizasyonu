@@ -97,7 +97,7 @@ def brute_force(net, vehicle, soc0, waiting, p):
 
 class SearchTests(unittest.TestCase):
     def test_exact_search_equals_brute_force(self):
-        p = Params(eps_min=0.0, eps_try=0.0, progress_only=False, max_stops=3, depart_hour=8.0)
+        p = Params(eps_min=0.0, eps_try=0.0, eps_soc=0.0, progress_only=False, max_stops=3, depart_hour=8.0)
         for seed, soc0 in [(3, 40), (4, 60), (5, 90)]:
             net = small_net(seed)
             v, w = PROFILES["kompakt"], SyntheticHourly(seed=seed)

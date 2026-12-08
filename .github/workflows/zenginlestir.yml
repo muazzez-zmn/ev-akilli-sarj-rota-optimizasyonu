@@ -1,0 +1,40 @@
+name: Veri zenginleştirme (yükseklik, iklim, karbon)
+# Mevcut ağları yeniden çekmeden yükseklik/sıcaklık (Open-Meteo) ve EPİAŞ karbon tablosunu ekler.
+# EPİAŞ adımı için Secrets: EPIAS_USERNAME, EPIAS_PASSWORD (Şeffaflık Platformu hesabı).
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Sıcaklık ve karbon verisi yılı"
+        default: "2025"
+permissions:
+  contents: write
+concurrency:
+  group: veri
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+      EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Yükseklik ve koridor sıcaklıkları (Open-Meteo)
+        run: python scripts/fetch_terrain_climate.py --year ${{ github.event.inputs.year }}
+      - name: Şebeke karbon yoğunluğu (EPİAŞ)
+        if: env.EPIAS_USERNAME != ''
+        run: python scripts/fetch_epias.py --year ${{ github.event.inputs.year }}
+      - name: Depoya kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/networks data/climate
+          [ -d data/carbon ] && git add data/carbon
+          git commit -m "Veri zenginleştirme: yükseklik, iklim, karbon (${{ github.event.inputs.year }})" || echo "Değişiklik yok"
+          git pull --rebase && git push

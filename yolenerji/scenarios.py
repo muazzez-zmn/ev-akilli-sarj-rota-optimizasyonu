@@ -85,4 +85,4 @@ def load_network(path, tariffs=None):
                                 source=source))
     return Network(tuple(d["origin"]), tuple(d["dest"]), stations, np.array(d["km"]), np.array(d["minutes"]),
                    meta={**d["meta"], "scenario": d["scenario"], "origin_name": d["origin_name"],
-                         "dest_name": d["dest_name"]})
+                         "dest_name": d["dest_name"], "elev_m": d.get("elev_m")})
