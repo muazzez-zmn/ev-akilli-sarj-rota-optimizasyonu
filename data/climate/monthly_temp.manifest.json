@@ -1,0 +1,7 @@
+{
+  "source": "Open-Meteo Historical Weather API (ERA5), temperature_2m_mean",
+  "year": 2025,
+  "points": "başlangıç, varış, rota ortası istasyon (ortalama)",
+  "license": "CC BY 4.0",
+  "fetched_at": "2026-12-08T08:12:38.085770+00:00"
+}
