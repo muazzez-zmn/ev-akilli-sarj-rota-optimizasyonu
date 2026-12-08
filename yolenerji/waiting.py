@@ -33,9 +33,13 @@ class SyntheticHourly:
 
     def multiplier(self, station) -> float:
         # istasyon kimliğinden türetilen kararlı çarpan; yüksek güçlü DC daha talepli
-        h = sum(ord(c) for c in station.id) + self.seed * 7919
-        base = 0.6 + (h % 61) / 60.0  # 0.6–1.6
-        return base * (1.2 if station.dc and station.power_kw >= 120 else 1.0)
+        cache = self.__dict__.setdefault("_mult", {})
+        key = (station.id, station.dc, station.power_kw)
+        if key not in cache:
+            h = sum(ord(c) for c in station.id) + self.seed * 7919
+            base = 0.6 + (h % 61) / 60.0  # 0.6–1.6
+            cache[key] = base * (1.2 if station.dc and station.power_kw >= 120 else 1.0)
+        return cache[key]
 
     def minutes(self, station, hour: float) -> float:
         h = hour % 24

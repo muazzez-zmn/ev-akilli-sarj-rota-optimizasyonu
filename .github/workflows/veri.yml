@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 90
     env:
       OCM_API_KEY: ${{ secrets.OCM_API_KEY }}
+      EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+      EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,6 +36,11 @@ jobs:
         run: python scripts/fetch_ocm.py
       - name: OSRM senaryo ağları
         run: python scripts/build_network.py --stations "$(ls -t data/stations/${{ github.event.inputs.source }}_TR_*.csv | head -1)" --buffer-km ${{ github.event.inputs.buffer_km }}
+      - name: Yükseklik ve koridor sıcaklıkları (Open-Meteo)
+        run: python scripts/fetch_terrain_climate.py --year 2025
+      - name: Şebeke karbon yoğunluğu (EPİAŞ)
+        if: env.EPIAS_USERNAME != ''
+        run: python scripts/fetch_epias.py --year 2025
       - uses: actions/upload-artifact@v4
         with:
           name: ham-veri
@@ -43,6 +50,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/stations data/networks
-          git commit -m "Veri anlık görüntüsü: istasyonlar + OSRM ağları ($(date -u +%F))" || echo "Değişiklik yok"
+          git add data/stations data/networks data/climate
+          [ -d data/carbon ] && git add data/carbon
+          git commit -m "Veri anlık görüntüsü: istasyonlar, OSRM ağları, yükseklik, iklim, karbon ($(date -u +%F))" || echo "Değişiklik yok"
           git push

@@ -17,6 +17,8 @@ import heapq
 import itertools
 import math
 
+import numpy as np
+
 from .network import DEST, ORIGIN
 
 
@@ -32,6 +34,11 @@ class Params:
     eps_try: float = 5.0           # ... ve bu kadar TL'den küçük farklar
     progress_only: bool = True     # hedefe (km olarak) yaklaşmayan geçişler elenir; False = tam arama
     progress_slack_km: float = 10.0
+    co2_objective: bool = False    # True: CO2, Pareto baskınlığında üçüncü ölçüt olur
+    eps_co2: float = 0.5           # ε-baskınlık: bu kadar kg CO2'den küçük farklar ayrı seçenek sayılmaz
+    eps_soc: float = 1.0           # ε-baskınlık: SoC'si bu kadar puan düşük ama süre/ücreti daha iyi etiket baskın sayılır
+    backup: bool = False           # True: her şarj durağına, oradan bir yedek istasyona ulaşabilecek SoC ile varılır
+    month: int | None = None       # karbon yoğunluğu için ay (None: yıllık saat ortalaması)
 
 
 @dataclass
@@ -45,42 +52,94 @@ class Label:
     parent: "Label | None" = None
     leg: dict = field(default_factory=dict)
     alive: bool = True
+    co2: float = 0.0     # kg CO2e (şarjların şebeke salımı)
+    fee: float = 0.0     # TL, yalnız şarj ücreti (cost = fee + yıpranma)
+    wear: float = 0.0    # TL, batarya yıpranma maliyeti
 
 
-def _dominates(a, b, et=1e-9, ec=1e-9):
-    """a, b'yi (ε-)baskılar mı? ε=0'da klasik Pareto baskınlığı."""
-    return a.time <= b.time + et and a.cost <= b.cost + ec and a.soc >= b.soc - 1e-9
+def _dominates(a, b, et=1e-9, ec=1e-9, eco2=None):
+    """a, b'yi (ε-)baskılar mı? ε=0'da klasik Pareto baskınlığı. eco2 verilirse CO2 de ölçüttür."""
+    ok = a.time <= b.time + et and a.cost <= b.cost + ec and a.soc >= b.soc - 1e-9
+    return ok and (eco2 is None or a.co2 <= b.co2 + eco2)
 
 
-def search(net, vehicle, soc0, waiting, params=Params(), price_of=None):
+def _covers(r, new, et, ec, eco2):
+    """Varışa ulaşmış r, kısmi etiket new'i (ε-)kapsar mı? (süre ve ücret yalnız artabilir)"""
+    ok = r.time <= new.time + et and r.cost <= new.cost + ec
+    return ok and (eco2 is None or r.co2 <= new.co2 + eco2)
+
+
+class _Bucket:
+    """Bir düğümdeki canlı etiketler; baskınlık denetimi numpy dizileriyle (vektörel) yapılır."""
+
+    def __init__(self, cap=64):
+        self.n = 0
+        self.a = np.empty((cap, 4))   # süre, maliyet, SoC, CO2
+        self.alive = np.zeros(cap, dtype=bool)
+        self.labels = []
+
+    def dominated(self, lab, et, ec, es, eco2):
+        if self.n == 0:
+            return False
+        a, m = self.a[:self.n], self.alive[:self.n]
+        ok = m & (a[:, 0] <= lab.time + et) & (a[:, 1] <= lab.cost + ec) & (a[:, 2] >= lab.soc - es - 1e-9)
+        if eco2 is not None:
+            ok &= a[:, 3] <= lab.co2 + eco2
+        return bool(ok.any())
+
+    def add(self, lab, use_co2):
+        if self.n:
+            a, m = self.a[:self.n], self.alive[:self.n]
+            kill = m & (lab.time <= a[:, 0] + 1e-9) & (lab.cost <= a[:, 1] + 1e-9) & (lab.soc >= a[:, 2] - 1e-9)
+            if use_co2:
+                kill &= lab.co2 <= a[:, 3] + 1e-9
+            for i in np.flatnonzero(kill):
+                self.labels[i].alive = False
+            self.alive[:self.n][kill] = False
+        if self.n == len(self.alive):
+            self.a = np.vstack([self.a, np.empty_like(self.a)])
+            self.alive = np.concatenate([self.alive, np.zeros_like(self.alive)])
+        self.a[self.n] = (lab.time, lab.cost, lab.soc, lab.co2)
+        self.alive[self.n] = True
+        self.labels.append(lab)
+        self.n += 1
+
+
+def search(net, vehicle, soc0, waiting, params=Params(), price_of=None, energy=None, carbon=None, wear=None):
     """Varışa ulaşan Pareto-optimal etiketleri süreye göre sıralı döndürür.
 
     price_of(station) → TL/kWh; verilmezse istasyon fiyatı. (Ablasyonlarda fiyatı yok saymak için.)
+    energy: kenar tüketim modeli (energy.EnergyModel); verilmezse sabit kWh/100 km.
+    carbon: şebeke yoğunluğu (carbon.*Carbon); verilirse her şarjın CO2'si hesaplanır.
+    wear:   yıpranma modeli (wear.WearModel); verilirse maliyet = şarj ücreti + yıpranma.
     """
     if not 0 < soc0 <= 100:
         raise ValueError("Başlangıç SoC 0–100 aralığında olmalı")
     price_of = price_of or (lambda s: s.price_try_per_kwh)
     usable = [i for i in range(2, net.n) if vehicle.compatible(net.station(i).connectors)]
-    max_km = vehicle.range_km(params.max_target, params.reserve_soc)
+    max_soc_leg = params.max_target - params.reserve_soc
+    used = (lambda u, v: energy.soc_used(u, v)) if energy is not None else (lambda u, v: vehicle.soc_used(float(net.km[u, v])))
+    if params.backup:
+        from .robust import backup_need
+        bneed = backup_need(net, vehicle, energy, params.progress_slack_km)
+    eco2 = params.eps_co2 if params.co2_objective else None
     counter = itertools.count()
     start = Label(0.0, 0.0, float(soc0), ORIGIN, 0, frozenset({ORIGIN}))
     heap = [(0.0, 0.0, next(counter), start)]
-    at = {ORIGIN: [start]}
+    at = {}
     results = []
 
-    et, ec = params.eps_min, params.eps_try
+    et, ec, es = params.eps_min, params.eps_try, params.eps_soc
 
     def admit(new):
-        if any(r.time <= new.time + et and r.cost <= new.cost + ec for r in results):
+        if any(_covers(r, new, et, ec, eco2) for r in results):
             return
-        bucket = at.setdefault(new.node, [])
-        if any(o.alive and _dominates(o, new, et, ec) for o in bucket):
+        bucket = at.get(new.node)
+        if bucket is None:
+            bucket = at[new.node] = _Bucket()
+        if bucket.dominated(new, et, ec, es, eco2):
             return
-        for o in bucket:
-            if o.alive and _dominates(new, o):
-                o.alive = False
-        bucket[:] = [o for o in bucket if o.alive]
-        bucket.append(new)
+        bucket.add(new, eco2 is not None)
         heapq.heappush(heap, (new.time, new.cost, next(counter), new))
 
     while heap:
@@ -88,23 +147,30 @@ def search(net, vehicle, soc0, waiting, params=Params(), price_of=None):
         if not lab.alive:
             continue
         if lab.node == DEST:
-            if not any(r.time <= lab.time + et and r.cost <= lab.cost + ec for r in results):
-                results = [r for r in results if not (lab.time <= r.time and lab.cost <= r.cost)] + [lab]
+            if not any(_covers(r, lab, et, ec, eco2) for r in results):
+                results = [r for r in results if not _covers(lab, r, 0.0, 0.0, 0.0 if eco2 is not None else None)] + [lab]
             continue
-        if any(r.time <= lab.time + et and r.cost <= lab.cost + ec for r in results):
+        if any(_covers(r, lab, et, ec, eco2) for r in results):
             continue
         u = lab.node
         st = net.station(u)
+        memo = {}  # bu etiketten aynı hedef SoC'ye şarj: süre/enerji/ücret/salım bir kez hesaplanır
+        if st is not None:
+            clock0 = params.depart_hour + lab.time / 60.0
+            wait0 = waiting.minutes(st, clock0)
+            price0 = price_of(st)
         for v in [DEST] + usable:
             if v in lab.path or v == u:
                 continue
             if params.progress_only and v != DEST and net.km[v, DEST] > net.km[u, DEST] + params.progress_slack_km:
                 continue
             km = float(net.km[u, v])
-            if km > max_km + 1e-9 and u != ORIGIN:
+            e = used(u, v)
+            if e > max_soc_leg + 1e-9 and u != ORIGIN:
                 continue
-            e = vehicle.soc_used(km)
             floor = params.arrival_floor if v == DEST else params.reserve_soc
+            if params.backup and v != DEST:
+                floor = max(floor, params.reserve_soc + bneed[v])
             need = e + floor
             if u == ORIGIN:
                 options = [(lab.soc, None)] if lab.soc >= need - 1e-9 else []
@@ -119,19 +185,27 @@ def search(net, vehicle, soc0, waiting, params=Params(), price_of=None):
                 options = [(float(t), st) for t in levels]
             for t, charge_at in options:
                 time, cost, leg = lab.time, lab.cost, {}
+                co2, fee, wr = lab.co2, lab.fee, lab.wear
                 if charge_at is not None:
-                    clock = params.depart_hour + lab.time / 60.0
-                    wait = waiting.minutes(charge_at, clock)
-                    cmin, kwh = vehicle.charge_fast(lab.soc, t, charge_at.power_kw, charge_at.dc)
-                    price = price_of(charge_at)
+                    clock, wait, price = clock0, wait0, price0
+                    if t not in memo:
+                        cm, kw = vehicle.charge_fast(lab.soc, t, charge_at.power_kw, charge_at.dc)
+                        wt = wear.session_try(vehicle, lab.soc, t, charge_at.power_kw, charge_at.dc) if wear else 0.0
+                        gg = carbon.intensity(clock + (wait + cm / 2.0) / 60.0, params.month) if carbon is not None else 0.0
+                        memo[t] = (cm, kw, wt, gg)
+                    cmin, kwh, w_try, g = memo[t]
                     time += wait + cmin
-                    cost += kwh * price
+                    cost += kwh * price + w_try
+                    fee += kwh * price
+                    wr += w_try
+                    co2 += kwh * g / 1000.0
                     leg = {"station": charge_at.id, "arrive_soc": lab.soc, "depart_soc": t, "wait_min": wait,
-                           "charge_min": cmin, "grid_kwh": kwh, "price": price, "charge_cost": kwh * price}
+                           "charge_min": cmin, "grid_kwh": kwh, "price": price, "charge_cost": kwh * price,
+                           "wear_try": w_try, "g_per_kwh": g, "co2_kg": kwh * g / 1000.0}
                 drive = float(net.minutes[u, v])
-                leg.update({"from": u, "to": v, "km": km, "drive_min": drive})
+                leg.update({"from": u, "to": v, "km": km, "drive_min": drive, "soc_used": e})
                 new = Label(time + drive, cost, t - e, v, lab.stops + (charge_at is not None),
-                            lab.path | {v}, lab, leg)
+                            lab.path | {v}, lab, leg, co2=co2, fee=fee, wear=wr)
                 admit(new)
     return sorted(results, key=lambda r: (r.time, r.cost))
 
@@ -160,17 +234,23 @@ def summarize(label, net):
         "drive_min": sum(l["drive_min"] for l in lg), "wait_min": sum(l.get("wait_min", 0) for l in lg),
         "charge_min": sum(l.get("charge_min", 0) for l in lg), "km": sum(l["km"] for l in lg),
         "grid_kwh": sum(l.get("grid_kwh", 0) for l in lg),
+        "fee_try": label.fee, "wear_try": label.wear, "co2_kg": label.co2,
         "plan": [(l["station"], l["depart_soc"]) for l in stops],
         "route": [net.label(lg[0]["from"])] + [net.label(l["to"]) for l in lg] if lg else [],
     }
 
 
-def choose(front, how="balanced", vot_try_per_hour=300.0):
-    """Pareto cephesinden seçim: 'fastest', 'cheapest' veya zaman değeri ile 'balanced'."""
+def choose(front, how="balanced", vot_try_per_hour=300.0, carbon_try_per_kg=0.0):
+    """Pareto cephesinden seçim: 'fastest', 'cheapest', 'greenest' ya da genelleştirilmiş maliyetle 'balanced'.
+
+    balanced: maliyet + süre × zaman değeri + CO2 × karbon fiyatı (TL/kg; varsayılan 0).
+    """
     if not front:
         return None
     if how == "fastest":
         return min(front, key=lambda r: (r.time, r.cost))
     if how == "cheapest":
         return min(front, key=lambda r: (r.cost, r.time))
-    return min(front, key=lambda r: r.cost + r.time / 60.0 * vot_try_per_hour)
+    if how == "greenest":
+        return min(front, key=lambda r: (r.co2, r.time))
+    return min(front, key=lambda r: r.cost + r.time / 60.0 * vot_try_per_hour + r.co2 * carbon_try_per_kg)

@@ -1,0 +1,123 @@
+"""Fiziksel enerji modeli: yol eğimi, hız ve dış sıcaklığa bağlı kenar tüketimi.
+
+v2'deki sabit tüketim (kWh/100 km) yerine her kenar (u → v) için tüketim hesaplanır:
+
+    E = k · [ (m·g·C_rr + ½·ρ·C_dA·v²) · d / η_s ] · f_T(T)      (yuvarlanma + aerodinamik)
+      + m·g·Δh / η_s          (Δh > 0, tırmanış)
+      + m·g·Δh · η_rej        (Δh < 0, inişte rejeneratif frenle geri kazanım)
+      + P_iklim(T) · t        (ısıtma / klima)
+
+* v = kenarın ortalama hızı (OSRM mesafe / süre); d = mesafe; Δh = düğüm yükseklik farkı.
+* k: kalibrasyon katsayısı. Düz yolda, `V_REF_KMH` hızında, 23,9 °C'de ve iklimlendirme kapalıyken
+  tüketim aracın nominal değerine (Vehicle.consumption_kwh_per_100km) eşit olacak biçimde seçilir.
+  Böylece fizik modeli, profillerin nominal tüketimiyle tutarlı kalır.
+* Sıcaklık etkisi AAA (2019) menzil testinden kalibre edilmiştir (SAE J1634 birleşik döngüsü,
+  75 °F = 23,9 °C taban):
+    - iklimlendirme kapalı: 20 °F (−6,7 °C) menzil −%12, 95 °F (35 °C) menzil −%4
+      → tüketim çarpanı f_T: 1/0,88 ve 1/0,96 (aradaki sıcaklıklarda doğrusal ara değer)
+    - ısıtıcı açık 20 °F: menzil −%41; klima açık 95 °F: menzil −%17
+      → iklimlendirme gücü, test döngüsünün ortalama hızında (≈45 km/s, varsayım) bu ek tüketimi
+        veren sabit güç olarak çıkarılır ve sıcaklıkla doğrusal ölçeklenir.
+  İklimlendirme gücü saat başına sabit olduğundan, yüksek hızda kilometre başına payı küçülür.
+
+Sınırlılık: Δh yalnız düğümler (başlangıç, istasyonlar, varış) arasındaki net yükseklik farkıdır;
+iki düğüm arasındaki geçitlerde tırmanıp inmenin rejenerasyon kaybı hesaba girmez.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+
+G = 9.81
+RHO_AIR = 1.2          # kg/m³
+V_REF_KMH = 90.0       # nominal tüketimin tanımlandığı hız (varsayım)
+T_REF_C = 23.9         # AAA taban sıcaklığı (75 °F)
+T_COLD_C, T_HOT_C = -6.7, 35.0
+AAA_RANGE_LOSS = {"cold": 0.12, "hot": 0.04, "cold_hvac": 0.41, "hot_hvac": 0.17}
+AAA_CYCLE_KMH = 45.0   # SAE J1634 birleşik döngüsü ortalama hızı (yaklaşık; varsayım)
+
+
+@dataclass(frozen=True)
+class Body:
+    """Aracın fiziksel parametreleri (jenerik; belirli bir modeli temsil etmez)."""
+    mass_kg: float
+    cda_m2: float           # sürtünme katsayısı × ön alan
+    crr: float = 0.009      # yuvarlanma direnci katsayısı
+    drive_eff: float = 0.88  # batarya → teker verimi
+    regen_eff: float = 0.60  # inişte potansiyel enerjinin bataryaya geri kazanılan oranı
+
+
+BODIES = {
+    "kompakt": Body(mass_kg=1700, cda_m2=0.62),
+    "orta": Body(mass_kg=2050, cda_m2=0.68),
+    "uzun": Body(mass_kg=2250, cda_m2=0.70),
+}
+
+
+def temperature_factor(t_c: float) -> float:
+    """İklimlendirme hariç tüketim çarpanı (batarya ve aktarma organı verimi)."""
+    cold = 1.0 / (1.0 - AAA_RANGE_LOSS["cold"])
+    hot = 1.0 / (1.0 - AAA_RANGE_LOSS["hot"])
+    return float(np.interp(t_c, [T_COLD_C, T_REF_C, T_HOT_C], [cold, 1.0, hot]))
+
+
+def hvac_kw(t_c: float, base_kwh_per_100km: float) -> float:
+    """Isıtma/klima gücü (kW). AAA'daki ek tüketim, test döngüsü hızında sabit güce çevrilir."""
+    def power(loss_hvac, loss_plain):
+        extra = 1.0 / (1.0 - loss_hvac) - 1.0 / (1.0 - loss_plain)  # tabana göre ek tüketim oranı
+        return extra * base_kwh_per_100km / 100.0 * AAA_CYCLE_KMH
+    if t_c < T_REF_C:
+        p_cold = power(AAA_RANGE_LOSS["cold_hvac"], AAA_RANGE_LOSS["cold"])
+        return p_cold * (T_REF_C - t_c) / (T_REF_C - T_COLD_C)
+    p_hot = power(AAA_RANGE_LOSS["hot_hvac"], AAA_RANGE_LOSS["hot"])
+    return p_hot * (t_c - T_REF_C) / (T_HOT_C - T_REF_C)
+
+
+class EnergyModel:
+    """Bir ağ, araç ve sıcaklık için kenar tüketim matrisi (kWh) ve SoC kullanımı (yüzde puan)."""
+
+    def __init__(self, net, vehicle, body: Body, temp_c: float = T_REF_C, hvac: bool = True,
+                 elevation=None):
+        self.net, self.vehicle, self.body, self.temp_c, self.hvac = net, vehicle, body, float(temp_c), hvac
+        elev = elevation if elevation is not None else net.meta.get("elev_m")
+        self.elev = None if elev is None else np.asarray(elev, dtype=float)
+        if self.elev is not None and self.elev.shape != (net.n,):
+            raise ValueError("Yükseklik dizisi düğüm sayısıyla uyuşmuyor")
+        self.k = vehicle.consumption_kwh_per_100km / 100.0 / self._flat_kwh_per_km(V_REF_KMH)
+        self.kwh = self._matrix()
+        self.soc = 100.0 * self.kwh / vehicle.usable_kwh
+
+    def _flat_kwh_per_km(self, v_kmh):
+        b, v = self.body, np.asarray(v_kmh, dtype=float) / 3.6
+        force = b.mass_kg * G * b.crr + 0.5 * RHO_AIR * b.cda_m2 * v ** 2   # N = J/m
+        return force * 1000.0 / b.drive_eff / 3.6e6                         # kWh/km
+
+    def _matrix(self):
+        km, minutes = self.net.km, self.net.minutes
+        with np.errstate(divide="ignore", invalid="ignore"):
+            v = np.where(minutes > 0, km / (minutes / 60.0), V_REF_KMH)
+        v = np.clip(v, 20.0, 140.0)
+        e = self.k * self._flat_kwh_per_km(v) * km * temperature_factor(self.temp_c)
+        if self.hvac:
+            e = e + hvac_kw(self.temp_c, self.vehicle.consumption_kwh_per_100km) * minutes / 60.0
+        if self.elev is not None:
+            dh = self.elev[None, :] - self.elev[:, None]                        # v − u
+            pot = self.body.mass_kg * G * dh / 3.6e6                             # kWh
+            e = e + np.where(dh > 0, pot / self.body.drive_eff, pot * self.body.regen_eff)
+        e = np.maximum(e, 0.0)
+        np.fill_diagonal(e, 0.0)
+        return e
+
+    def soc_used(self, u: int, v: int) -> float:
+        return float(self.soc[u, v])
+
+
+class ConstantEnergy:
+    """v2 davranışı: sabit tüketim (kWh/100 km). Ablasyonda 'fizik modeli yok' durumu."""
+
+    def __init__(self, net, vehicle):
+        self.vehicle = vehicle
+        self.kwh = np.asarray(net.km) * vehicle.consumption_kwh_per_100km / 100.0
+        self.soc = 100.0 * self.kwh / vehicle.usable_kwh
+
+    def soc_used(self, u: int, v: int) -> float:
+        return float(self.soc[u, v])
