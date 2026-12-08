@@ -34,7 +34,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: results-${{ matrix.scenario }}
-          path: results/
+          # Yalnız bu işin ürettiği dosya: results/ altındaki eski (depodaki) CSV'ler yüklenirse
+          # birleştirmede diğer koridorların yeni sonuçlarının üzerine yazar.
+          path: |
+            results/v3_routes_${{ matrix.scenario }}.csv
+            results/v3_routes_sentetik*.csv
           if-no-files-found: ignore
   summary:
     needs: run
