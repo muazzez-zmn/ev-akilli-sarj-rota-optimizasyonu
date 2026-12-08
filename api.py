@@ -8,7 +8,7 @@ import math
 from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
 
-from yolenerji.planner import plan_trip
+from yolenerji.planner import MODES, corridor_temperature, plan_trip
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
@@ -95,17 +95,21 @@ def plan():
         floor = float(payload.get("arrival_floor", 15))
         hour = float(payload.get("departure_hour", 9))
         vot = float(payload.get("time_value", 300))
-        if not 1 <= soc <= 100 or not 0 <= floor <= 60 or not 0 <= hour < 24 or not 0 <= vot <= 5000:
+        month = int(payload.get("month", 1))
+        if (not 1 <= soc <= 100 or not 0 <= floor <= 60 or not 0 <= hour < 24 or not 0 <= vot <= 5000
+                or not 1 <= month <= 12):
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({"error": "Girdi değerlerinden biri geçersiz."}), 400
 
     mode = str(payload.get("mode", "balanced"))
-    if mode not in {"balanced", "fastest", "cheapest"}:
+    if mode not in MODES:
         mode = "balanced"
     net = get_network(name)
-    params = Params(arrival_floor=floor, depart_hour=hour)
-    result = plan_trip(net, PROFILES[vehicle_key], soc, SyntheticHourly(), params, vot=vot, how=mode)
+    temp_c, temp_source = corridor_temperature(name, month)
+    params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    result = plan_trip(net, PROFILES[vehicle_key], soc, SyntheticHourly(), params, vot=vot, how=mode,
+                       vehicle_key=vehicle_key, temp_c=temp_c)
     if not result["feasible"]:
         return jsonify({"feasible": False, "message": result["message"], "stations": []})
 
@@ -129,8 +133,10 @@ def plan():
     return jsonify(clean({
         "feasible": True,
         "chosen": {key: chosen.get(key) for key in (
-            "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "stops", "arrival_soc", "route"
+            "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "fee_try", "wear_try", "co2_kg",
+            "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability"
         )},
+        "world": {**result["world"], "month": month, "temp_source": temp_source},
         "pareto": records(result["pareto"]),
         "stops": stops,
         "baselines": records(result["baselines"]),

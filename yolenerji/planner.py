@@ -1,23 +1,57 @@
-"""Arayüz ve API için tek giriş noktası: bir yolculuğu planla, açıkla, baz çizgilerle kıyasla (issue #12).
+"""Arayüz ve API için tek giriş noktası: bir yolculuğu planla, açıkla, baz çizgilerle kıyasla.
 
-Hesaplamanın tamamı burada; arayüz (app.py) yalnızca bu fonksiyonun çıktısını çizer.
+v3: plan, "gerçek dünya" modelleriyle yapılır ve değerlendirilir:
+  * fiziksel enerji (eğim + hız + sıcaklık; yükseklik ağ dosyasında varsa) — `energy.EnergyModel`
+  * şebeke karbon yoğunluğu (EPİAŞ saatlik tablo; yoksa sabit TR ortalaması) — `carbon.load_carbon`
+  * batarya yıpranma maliyeti — `wear.WearModel`
+  * belirsizlik altında güvenilirlik (istasyon kullanılamazlığı + rastgele bekleme) — `robust.monte_carlo`
+
+Hesaplamanın tamamı burada; arayüzler (api.py, app.py) yalnızca bu fonksiyonun çıktısını çizer.
 """
+from dataclasses import replace
 import math
+from pathlib import Path
+import zlib
 
 import numpy as np
 import pandas as pd
 
+from .carbon import load_carbon
+from .energy import BODIES, T_REF_C, ConstantEnergy, EnergyModel
 from .evaluate import energy_adjusted_cost, plan_cheapest, plan_shortest_greedy, simulate
-from .network import DEST, ORIGIN
+from .network import ORIGIN
+from .robust import monte_carlo
 from .search import Params, choose, legs, search, summarize
-from .waiting import ConstantWaiting
+from .wear import WearModel
 
 STRATEGY_LABELS = {
     "a_en_kisa_acgozlu": "(a) En kısa rota + açgözlü şarj",
     "b_en_ucuz": "(b) En ucuz istasyon",
-    "c_sabit_bekleme": "(c) Saat bilgisiz bekleme",
-    "d_onerilen": "(d) Önerilen",
+    "c_v2": "(c) v2: sabit tüketim, yıpranma/karbon yok",
+    "d_onerilen": "(d) Önerilen (v3)",
 }
+MODES = ("balanced", "fastest", "cheapest", "greenest", "robust")
+CLIMATE_CSV = Path(__file__).resolve().parents[1] / "data" / "climate" / "monthly_temp.csv"
+UI_EPS = dict(eps_min=2.0, eps_try=10.0, eps_co2=1.0, eps_soc=1.0)  # deneylerle aynı ε değerleri
+
+
+def corridor_temperature(scenario, month, path=CLIMATE_CSV):
+    """Koridorun o aydaki ortalama sıcaklığı (°C) ve kaynağı. Veri yoksa AAA taban sıcaklığı."""
+    try:
+        t = pd.read_csv(path)
+        row = t[(t.scenario == scenario) & (t.month == int(month))]
+        if len(row):
+            return float(row.temp_c.iloc[-1]), f"ERA5 {int(row.year.iloc[-1])} aylık ortalama (Open-Meteo)"
+    except (OSError, ValueError, AttributeError):
+        pass
+    return T_REF_C, "veri yok: 23,9 °C taban sıcaklığı varsayıldı"
+
+
+def build_world(net, vehicle, vehicle_key=None, temp_c=T_REF_C, physics=True):
+    """Planlama ve değerlendirmede kullanılan modeller (enerji, karbon, yıpranma)."""
+    body = BODIES.get(vehicle_key)
+    energy = EnergyModel(net, vehicle, body, temp_c=temp_c) if physics and body is not None else ConstantEnergy(net, vehicle)
+    return {"energy": energy, "carbon": load_carbon(), "wear": WearModel()}
 
 
 def _clock(hour):
@@ -40,6 +74,9 @@ def _stop_rows(label, net, depart_hour):
             "Çıkış SoC (%)": round(leg["depart_soc"], 1), "Bekleme (dk)": round(leg["wait_min"], 1),
             "Şarj (dk)": round(leg["charge_min"], 1), "Enerji (kWh)": round(leg["grid_kwh"], 1),
             "Birim fiyat (TL/kWh)": round(leg["price"], 2), "Ücret (TL)": round(leg["charge_cost"], 1),
+            "Yıpranma (TL)": round(leg.get("wear_try", 0.0), 1),
+            "Şebeke (gCO2/kWh)": round(leg.get("g_per_kwh", 0.0)),
+            "CO2 (kg)": round(leg.get("co2_kg", 0.0), 2),
             "Veri yaşı (gün)": None if math.isnan(st.data_age_days) else int(st.data_age_days),
             "Kaynak": st.source,
             "Gerekçe": (f"Sonraki ayak {leg['km']:.0f} km; %{leg['depart_soc']:.0f}'e şarj ile güvenlik payı korunur"),
@@ -52,39 +89,72 @@ def _path_coords(label, net):
     return [[float(c[1]), float(c[0])] for c in (net.coords(n) for n in nodes)]  # [lon, lat]
 
 
-def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True):
-    """Dönüş sözlüğü: pareto (DataFrame), chosen (özet), stops (DataFrame), path ([lon,lat]...), baselines."""
-    front = search(net, vehicle, soc0, waiting, params)
+def _reliability(net, vehicle, soc0, plan, waiting, params, energy, p_fail, n):
+    if plan is None:
+        return None
+    seed = zlib.crc32(repr((len(plan), soc0, params.depart_hour)).encode())
+    mc = monte_carlo(net, vehicle, soc0, plan, waiting, params, n=n, p_fail=p_fail, wait_cv=1.0, energy=energy, seed=seed)
+    return {"success": mc["success"], "p95_min": mc["p95_min"], "mean_min": mc["mean_min"],
+            "mean_diversions": mc["mean_diversions"], "p_fail": p_fail, "n": n}
+
+
+def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True,
+              vehicle_key=None, temp_c=T_REF_C, physics=True, carbon_price=0.0, p_fail=0.15, mc_n=200):
+    """Dönüş sözlüğü: pareto, chosen (özet + güvenilirlik), stops, path ([lon,lat]...), baselines, world.
+
+    how: 'balanced' | 'fastest' | 'cheapest' | 'greenest' | 'robust' (yedek istasyon kısıtlı, dengeli seçim).
+    Maliyet = şarj ücreti + batarya yıpranması (TL). carbon_price (TL/kg CO2) dengeli seçimde kullanılır.
+    """
+    how = how if how in MODES else "balanced"
+    world = build_world(net, vehicle, vehicle_key, temp_c, physics)
+    p = replace(params, co2_objective=True, backup=(how == "robust"),
+                **{k: max(getattr(params, k), v) for k, v in UI_EPS.items()})
+    front = search(net, vehicle, soc0, waiting, p, **world)
+    if not front and how == "robust":
+        return {"feasible": False, "message": "Yedek istasyon kısıtıyla uygulanabilir rota bulunamadı; "
+                                              "'Dengeli' seçeneğini deneyin ya da başlangıç şarjını artırın."}
     if not front:
         return {"feasible": False, "message": "Bu ayarlarla uygulanabilir rota bulunamadı (menzil/istasyon yetersiz)."}
-    best = choose(front, how, vot)
+    best = choose(front, "balanced" if how == "robust" else how, vot, carbon_price)
     pareto = pd.DataFrame([{
-        "Süre (dk)": round(r.time, 1), "Ücret (TL)": round(r.cost, 1), "Durak": r.stops,
+        "Süre (dk)": round(r.time, 1), "Maliyet (TL)": round(r.cost, 1), "Ücret (TL)": round(r.fee, 1),
+        "Yıpranma (TL)": round(r.wear, 1), "CO2 (kg)": round(r.co2, 2), "Durak": r.stops,
         "Varış SoC (%)": round(r.soc, 1), "Seçilen": r is best,
         "Rota": " → ".join(summarize(r, net)["route"]),
     } for r in front])
-    out = {"feasible": True, "pareto": pareto, "chosen": summarize(best, net), "stops": _stop_rows(best, net, params.depart_hour),
-           "path": _path_coords(best, net), "front_labels": front}
+    chosen = summarize(best, net)
+    chosen["reliability"] = _reliability(net, vehicle, soc0, chosen["plan"], waiting, p, world["energy"], p_fail, mc_n)
+    out = {"feasible": True, "pareto": pareto, "chosen": chosen, "stops": _stop_rows(best, net, p.depart_hour),
+           "path": _path_coords(best, net), "front_labels": front,
+           "world": {"temp_c": float(temp_c), "physics": isinstance(world["energy"], EnergyModel),
+                     "elevation": net.meta.get("elev_m") is not None,
+                     "carbon_source": getattr(world["carbon"], "source", ""),
+                     "carbon_hourly": type(world["carbon"]).__name__ == "HourlyCarbon",
+                     "wear_try_per_kwh": world["wear"].base_try_per_kwh, "p_fail": p_fail}}
     if with_baselines:
-        const = ConstantWaiting(float(np.mean([waiting.minutes(s, params.depart_hour + 2) for s in net.stations])))
-        cfront = search(net, vehicle, soc0, const, params)
-        plans = {"a_en_kisa_acgozlu": plan_shortest_greedy(net, vehicle, soc0, params),
-                 "b_en_ucuz": plan_cheapest(net, vehicle, soc0, params),
-                 "c_sabit_bekleme": summarize(choose(cfront, how, vot), net)["plan"] if cfront else None,
-                 "d_onerilen": out["chosen"]["plan"]}
+        p2 = replace(p, co2_objective=False, backup=False)
+        cfront = search(net, vehicle, soc0, waiting, p2, energy=ConstantEnergy(net, vehicle))
+        cbest = choose(cfront, "balanced", vot)
+        plans = {"a_en_kisa_acgozlu": plan_shortest_greedy(net, vehicle, soc0, p, energy=world["energy"]),
+                 "b_en_ucuz": plan_cheapest(net, vehicle, soc0, p, energy=world["energy"]),
+                 "c_v2": summarize(cbest, net)["plan"] if cbest else None,
+                 "d_onerilen": chosen["plan"]}
         ref = float(np.median([s.price_try_per_kwh for s in net.stations if s.dc] or [10.0]))
         rows = []
         for k, plan in plans.items():
             if plan is None:
-                rows.append({"Strateji": STRATEGY_LABELS[k], "Uygulanabilir": False})
+                rows.append({"Strateji": STRATEGY_LABELS[k], "Uygulanabilir": False, "Not": "plan bulunamadı"})
                 continue
-            r = simulate(net, vehicle, soc0, plan, waiting, params)
-            row = {"Strateji": STRATEGY_LABELS[k], "Uygulanabilir": bool(r["feasible"])}
+            r = simulate(net, vehicle, soc0, plan, waiting, p, **world)
+            row = {"Strateji": STRATEGY_LABELS[k], "Uygulanabilir": bool(r["feasible"]),
+                   "Not": "" if r["feasible"] else "gerçek tüketimle yolda kalır ya da güvenlik payını ihlal eder"}
             if r.get("total_min") is not None:
+                rel = _reliability(net, vehicle, soc0, plan, waiting, p, world["energy"], p_fail, mc_n)
                 row.update({"Süre (dk)": round(r["total_min"], 1), "Bekleme (dk)": round(r["wait_min"], 1),
-                            "Ücret (TL)": round(r["cost_try"], 1), "Varış SoC (%)": round(r["arrival_soc"], 1),
-                            "Kalan enerjiye göre düzeltilmiş ücret (TL)": round(energy_adjusted_cost(r, vehicle, params, ref), 1),
-                            "Durak": r["stops"]})
+                            "Ücret (TL)": round(r["fee_try"], 1), "Yıpranma (TL)": round(r["wear_try"], 1),
+                            "CO2 (kg)": round(r["co2_kg"], 2), "Varış SoC (%)": round(r["arrival_soc"], 1),
+                            "Kalan enerjiye göre düzeltilmiş ücret (TL)": round(energy_adjusted_cost(r, vehicle, p, ref), 1),
+                            "Varış olasılığı (%)": round(100 * rel["success"], 1), "Durak": r["stops"]})
             rows.append(row)
         out["baselines"] = pd.DataFrame(rows)
     return out
