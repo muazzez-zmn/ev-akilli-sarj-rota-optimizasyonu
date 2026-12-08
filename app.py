@@ -9,7 +9,7 @@ import pydeck as pdk
 import streamlit as st
 
 from yolenerji.network import synthetic_corridor
-from yolenerji.planner import plan_trip
+from yolenerji.planner import corridor_temperature, plan_trip
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
@@ -41,8 +41,12 @@ with st.sidebar:
     hour = st.slider("Kalkış saati", 0.0, 23.5, 9.0, 0.5, format="%.1f")
     vot = st.number_input("Zamanın değeri (TL/saat)", 0, 2000, 300, 50,
                           help="Dengeli seçim: ücret + süre × zaman değeri en küçük olan Pareto seçeneği")
-    how = st.radio("Seçim", ["balanced", "fastest", "cheapest"],
-                   format_func={"balanced": "Dengeli", "fastest": "En hızlı", "cheapest": "En ucuz"}.get)
+    month = st.selectbox("Ay (sıcaklık ve şebeke karbonu)", list(range(1, 13)), index=0,
+                         format_func=lambda m: ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
+                                                "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"][m - 1])
+    how = st.radio("Seçim", ["balanced", "fastest", "cheapest", "greenest", "robust"],
+                   format_func={"balanced": "Dengeli", "fastest": "En hızlı", "cheapest": "En ucuz",
+                                "greenest": "En düşük karbon", "robust": "Dayanıklı (yedek istasyonlu)"}.get)
 
 net = network(scen)
 if scen.startswith("SENTETİK"):
@@ -55,19 +59,27 @@ else:
 st.caption("Bekleme süreleri şimdilik SENTETİK saatlik profilden gelir (ACN-Data tabanlı model: issue #9). "
            "Bu bir planlama simülasyonudur; canlı navigasyon, istasyonun çalışır/boş olduğu veya kesin ücret güvencesi değildir.")
 
-params = Params(arrival_floor=float(floor), depart_hour=float(hour))
-res = plan_trip(net, PROFILES[vkey], float(soc0), SyntheticHourly(), params, vot=float(vot), how=how)
+params = Params(arrival_floor=float(floor), depart_hour=float(hour), month=int(month))
+temp_c, temp_src = corridor_temperature(scen, month)
+res = plan_trip(net, PROFILES[vkey], float(soc0), SyntheticHourly(), params, vot=float(vot), how=how,
+                vehicle_key=vkey, temp_c=temp_c)
 if not res["feasible"]:
     st.error(res["message"])
     st.stop()
 
 c = res["chosen"]
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Toplam süre", f"{c['total_min'] // 60:.0f} sa {c['total_min'] % 60:.0f} dk")
-k2.metric("Şarj ücreti", f"{c['cost_try']:,.0f} TL".replace(",", "."))
-k3.metric("Durak", c["stops"])
-k4.metric("Bekleme + şarj", f"{c['wait_min'] + c['charge_min']:.0f} dk")
-k5.metric("Varışta şarj", f"%{c['arrival_soc']:.0f}")
+rel = c.get("reliability") or {}
+k1, k2, k3, k4, k5, k6 = st.columns(6)
+k1.metric("Toplam süre", f"{c['total_min'] // 60:.0f} sa {c['total_min'] % 60:.0f} dk", f"{c['stops']} durak",
+          delta_color="off")
+k2.metric("Şarj ücreti", f"{c['fee_try']:,.0f} TL".replace(",", "."))
+k3.metric("Batarya yıpranması", f"{c['wear_try']:,.0f} TL".replace(",", "."))
+k4.metric("Şebeke CO2", f"{c['co2_kg']:.1f} kg")
+k5.metric("Varış olasılığı", f"%{100 * rel.get('success', float('nan')):.0f}",
+          f"istasyonların %{100 * res['world']['p_fail']:.0f}'i kapalıysa", delta_color="off")
+k6.metric("Varışta şarj", f"%{c['arrival_soc']:.0f}", f"{temp_c:.1f} °C", delta_color="off")
+st.caption(f"Sıcaklık: {temp_src}. Karbon: {res['world']['carbon_source']}. "
+           + ("" if res["world"]["elevation"] else "Bu ağda yükseklik verisi yok; eğim etkisi hesaba girmedi."))
 
 left, right = st.columns([3, 2])
 with left:
@@ -93,9 +105,9 @@ with left:
     st.caption("Gri çizgi: OSRM rotası · gri noktalar: aday istasyonlar · mavi: önerilen durak sırası (düğümler arası "
                "düz çizgiyle şematik) · turuncu: şarj durakları. Harita © OpenStreetMap katkıcıları, © CARTO.")
 with right:
-    st.subheader("Süre – ücret seçenekleri")
-    st.scatter_chart(res["pareto"], x="Süre (dk)", y="Ücret (TL)", color="Seçilen", height=300)
-    st.caption("Her nokta bir Pareto seçeneğidir: biri diğerinden hem daha hızlı hem daha ucuz değildir.")
+    st.subheader("Süre – maliyet – CO2 seçenekleri")
+    st.scatter_chart(res["pareto"], x="Süre (dk)", y="Maliyet (TL)", color="Seçilen", size="CO2 (kg)", height=300)
+    st.caption("Her nokta bir Pareto seçeneğidir; maliyet = şarj ücreti + batarya yıpranması, nokta boyutu CO2.")
 
 st.subheader("Şarj durakları ve gerekçeleri")
 st.dataframe(res["stops"], use_container_width=True, hide_index=True)
