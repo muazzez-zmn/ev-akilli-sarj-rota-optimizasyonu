@@ -1,0 +1,8 @@
+# Opsiyonel yapay zekâ / derin öğrenme arka uçları (v4)
+# Kurulum: pip install -r requirements-app.txt -r requirements-ai.txt
+Pillow>=10.0.0
+torch>=2.1.0
+transformers>=4.40.0
+ultralytics>=8.2.0
+huggingface_hub>=0.23.0
+scikit-learn>=1.4.0
