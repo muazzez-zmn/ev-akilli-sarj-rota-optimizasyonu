@@ -253,10 +253,12 @@ def summarize(label, net):
     }
 
 
-def choose(front, how="balanced", vot_try_per_hour=300.0, carbon_try_per_kg=0.0):
-    """Pareto cephesinden seçim: 'fastest', 'cheapest', 'greenest' ya da genelleştirilmiş maliyetle 'balanced'.
+def choose(front, how="balanced", vot_try_per_hour=300.0, carbon_try_per_kg=0.0,
+           break_scores=None, net=None, break_value_try=250.0):
+    """Pareto cephesinden seçim: 'fastest', 'cheapest', 'greenest', 'comfort' ya da 'balanced'.
 
     balanced: maliyet + süre × zaman değeri + CO2 × karbon fiyatı (TL/kg; varsayılan 0).
+    comfort:  balanced maliyeti − break_value_try × rota_mola_kalitesi (0–1; v4 #24).
     """
     if not front:
         return None
@@ -266,4 +268,14 @@ def choose(front, how="balanced", vot_try_per_hour=300.0, carbon_try_per_kg=0.0)
         return min(front, key=lambda r: (r.cost, r.time))
     if how == "greenest":
         return min(front, key=lambda r: (r.co2, r.time))
+    if how == "comfort" and break_scores is not None:
+        from .recommender import route_break_quality
+
+        return min(
+            front,
+            key=lambda r: (
+                r.cost + r.time / 60.0 * vot_try_per_hour + r.co2 * carbon_try_per_kg
+                - break_value_try * route_break_quality(r, net, break_scores)
+            ),
+        )
     return min(front, key=lambda r: r.cost + r.time / 60.0 * vot_try_per_hour + r.co2 * carbon_try_per_kg)
