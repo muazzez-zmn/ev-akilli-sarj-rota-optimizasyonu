@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import base64
-from pathlib import Path
 import json
 import math
+import os
+from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 import numpy as np
 
+from yolenerji.db import DEFAULT_DB_PATH, YolEnerjiDB
 from yolenerji.dynamic_route import TURKEY_CITIES, build_dynamic_network, estimate_corridor_temp
 from yolenerji.energy import BODIES, EnergyModel
 from yolenerji.explain import explain_pareto_choice, run_what_if
@@ -34,7 +36,16 @@ _NETWORKS = {}
 _ML_WAITING = None
 _NN_WAITING = None
 _ML_DATA = None
+_DB: YolEnerjiDB | None = None
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB güvenli yükleme sınırı
+
+
+def get_db() -> YolEnerjiDB:
+    global _DB
+    if _DB is None:
+        db_path = os.environ.get("YOLENERJI_DB_PATH") or str(DEFAULT_DB_PATH)
+        _DB = YolEnerjiDB(db_path)
+    return _DB
 
 
 REAL_EV_SESSIONS = ROOT / "data" / "acn" / "boulder_ev_sessions_6000.csv"
@@ -278,7 +289,10 @@ def plan():
     net = get_network(name)
     temp_c, temp_source = corridor_temperature(name, month)
     params = Params(arrival_floor=floor, depart_hour=hour, month=month)
-    road_segments = payload.get("road_segments") or []
+    road_segments = list(payload.get("road_segments") or [])
+    if payload.get("use_crowdsourced_hazards", True):
+        crowd_segs = get_db().active_hazard_segments(name)
+        road_segments = crowd_segs + road_segments
     result = plan_trip(
         net,
         PROFILES[vehicle_key],
@@ -298,6 +312,18 @@ def plan():
         return jsonify({"feasible": False, "message": result["message"], "stations": []})
 
     chosen = result["chosen"]
+    try:
+        get_db().log_trip(
+            name,
+            str(net.meta.get("origin_name", name)),
+            str(net.meta.get("dest_name", "")),
+            vehicle_key,
+            mode,
+            chosen,
+            {"soc": soc, "month": month, "hour": hour, "waiting_model": waiting_kind},
+        )
+    except Exception:  # noqa: BLE001
+        pass
     stops = records(result["stops"])
     stations = [{
         "id": station.id,
@@ -576,5 +602,130 @@ def waiting_profile():
     }))
 
 
+@app.get("/health")
+def health():
+    """Sağlık kontrolü (Docker HEALTHCHECK ve izleme için; Issue #35)."""
+    db_stats = get_db().stats()
+    return jsonify({"status": "ok", "version": "4.2", "db": db_stats})
+
+
+@app.get("/api/trips")
+def list_trips():
+    """SQLite veritabanında kayıtlı son planlanan yolculuk geçmişi."""
+    limit = int(request.args.get("limit", 25))
+    return jsonify({"trips": clean(get_db().list_trips(limit=limit))})
+
+
+@app.get("/api/hazards")
+def list_hazards():
+    """Kitle kaynaklı (crowdsourced) aktif GPS/km yol hasarı bildirimlerini listeler."""
+    scen = request.args.get("scenario")
+    return jsonify({"hazards": clean(get_db().list_hazards(scenario=scen, active_only=True))})
+
+
+@app.post("/api/hazards")
+def create_hazard():
+    """Dashcam/YOLOv8 ile tespit edilen yol hasarını kalıcı kitle haritasına kaydeder."""
+    payload = request.get_json(silent=True) or {}
+    scenario = str(payload.get("scenario", "")).strip()
+    if not scenario:
+        return jsonify({"error": "scenario alanı zorunludur."}), 400
+    try:
+        rec = get_db().add_hazard(
+            scenario=scenario,
+            start_km=float(payload["start_km"]),
+            end_km=float(payload["end_km"]),
+            rdi=float(payload["rdi"]),
+            speed_limit_kmh=payload.get("speed_limit_kmh"),
+            lat=payload.get("lat"),
+            lon=payload.get("lon"),
+            damage_classes=str(payload.get("damage_classes", "")),
+            label=str(payload.get("label", "Dashcam Hasar Bildirimi")),
+            source=str(payload.get("source", "crowdsourced-dashcam")),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(clean(rec)), 201
+
+
+@app.get("/api/reviews")
+def list_reviews():
+    """Kullanıcıların mola sonrası bıraktığı canlı Türkçe yorumları listeler."""
+    poi_id = request.args.get("poi_id")
+    return jsonify({"reviews": clean(get_db().list_poi_reviews(poi_id=poi_id))})
+
+
+@app.post("/api/reviews")
+def create_review():
+    """Mekân yorumunu canlı Türkçe ABSA ile puanlayıp SQLite veritabanına kaydeder."""
+    payload = request.get_json(silent=True) or {}
+    text = str(payload.get("text", "")).strip()
+    poi_id = str(payload.get("poi_id", "")).strip()
+    poi_name = str(payload.get("poi_name", poi_id)).strip()
+    if not text or not poi_id:
+        return jsonify({"error": "poi_id ve text alanları zorunludur."}), 400
+    analysis = get_absa_analyzer("lexicon").analyze(text).to_dict()
+    rec = get_db().add_poi_review(
+        poi_id=poi_id,
+        poi_name=poi_name,
+        text=text,
+        analysis=analysis,
+        scenario=str(payload.get("scenario", "")),
+    )
+    return jsonify(clean(rec)), 201
+
+
+@app.get("/openapi.json")
+def openapi_spec():
+    """YolEnerji v4 OpenAPI 3.0.3 spesifikasyonu (Issue #35)."""
+    spec = {
+        "openapi": "3.0.3",
+        "info": {
+            "title": "YolEnerji v4 — Çok Modlu Akıllı EV Yolculuk API",
+            "version": "4.2.0",
+            "description": "Fiziksel Pareto EV rota optimizasyonu, 81-il dinamik yönlendirme, Türkçe ABSA mola önerisi, YOLOv8 yol algılama, Split-Conformal ML bekleme kestirimi, XAI What-If, Nöro-Sembolik NLU ve kitle kaynaklı SQLite hasar haritası.",
+        },
+        "paths": {
+            "/health": {"get": {"summary": "Servis ve SQLite sağlık durumu"}},
+            "/api/config": {"get": {"summary": "Koridorlar, 81 il, 12 EV modeli ve model konfigürasyonu"}},
+            "/api/cities": {"get": {"summary": "Türkiye 81 il merkezi koordinat ve rakım kataloğu"}},
+            "/api/plan": {"post": {"summary": "4 ana koridorda çok ölçütlü EV rota, mola ve risk planlama"}},
+            "/api/plan-custom": {"post": {"summary": "81 il / serbest GPS arası dinamik EV rota planlama (3D eğimli)"}},
+            "/api/what-if": {"post": {"summary": "5 karşı-olgusal XAI What-If duyarlılık senaryosu"}},
+            "/api/analyze-review": {"post": {"summary": "5 boyutlu Türkçe ABSA yorum analizi"}},
+            "/api/detect-road": {"post": {"summary": "Dashcam fotoğrafı yol hasarı (RDI) & hız levhası tespiti"}},
+            "/api/detect-road-batch": {"post": {"summary": "Çoklu dashcam karesi GPS/km segment riski çıkarımı"}},
+            "/api/assistant": {"post": {"summary": "Nöro-Sembolik Türkçe NLU (niyet + OOD + 81-il/12-EV slot)"}},
+            "/api/waiting-profile": {"get": {"summary": "24 saatlik ML bekleme eğrisi + P10/P90 Conformal bantları"}},
+            "/api/provenance": {"get": {"summary": "SHA-256 veri manifest bütünlüğü ve AI arka uç denetimi"}},
+            "/api/trips": {"get": {"summary": "SQLite geçmiş planlanan yolculuk listesi"}},
+            "/api/hazards": {
+                "get": {"summary": "Kitle kaynaklı aktif yol hasarı segmentleri"},
+                "post": {"summary": "Yeni GPS/km yol hasarı bildirimi kaydet (sonraki rotalara otomatik yansır)"},
+            },
+            "/api/reviews": {
+                "get": {"summary": "Kayıtlı kullanıcı mola yorumları"},
+                "post": {"summary": "Yeni mola yorumu ekle ve canlı ABSA puanla"},
+            },
+        },
+    }
+    return jsonify(spec)
+
+
+@app.get("/docs")
+def swagger_ui():
+    """Etkileşimli Swagger UI API dokümantasyonu (OpenAPI 3.0)."""
+    html = """<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>YolEnerji v4 API Dokümantasyonu</title>
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head>
+<body><div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>window.onload=()=>SwaggerUIBundle({url:'/openapi.json',dom_id:'#swagger-ui'});</script>
+</body></html>"""
+    return Response(html, mimetype="text/html")
+
+
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    host = os.environ.get("YOLENERJI_HOST", "127.0.0.1")
+    port = int(os.environ.get("YOLENERJI_PORT", "5000"))
+    app.run(host=host, port=port, debug=False)

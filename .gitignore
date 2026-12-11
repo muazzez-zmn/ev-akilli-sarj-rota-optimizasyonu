@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 # ham API yanıtları büyük: depoya değil Actions artifact'ına (manifestte SHA-256 var)
 data/stations/*_TR_????????.json
+data/yolenerji.db
+*.db
+*.sqlite3
