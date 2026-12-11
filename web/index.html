@@ -1,205 +1,491 @@
 <!doctype html>
 <html lang="tr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0c2c21">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f7a53">
 <title>YolEnerji v4 · Çok Modlu Akıllı EV Yolculuk Platformu</title>
-<link rel="preconnect" href="https://unpkg.com"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://unpkg.com">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
 <div class="shell" id="top">
-<header class="topbar">
- <div class="brand"><div class="brand-mark">ϟ</div><div>YolEnerji v4<small>ROTA · TÜRKÇE NLP · YOLO ALGILAMA</small></div></div>
- <nav class="nav">
-  <a class="active" href="#top">Rota &amp; Mola</a>
-  <a href="#absa-lab">NLP Duygu Analizi</a>
-  <a href="#vision-lab">YOLO Yol Algılama</a>
-  <a href="#compare">Karşılaştırma</a>
- </nav>
- <div class="top-right"><span class="live"><i class="dot"></i>Çok modlu sistem hazır</span><div class="profile">YE</div></div>
-</header>
-<main class="page">
- <div class="heading">
-  <div>
-   <div class="eyebrow">Çok Modlu Elektrikli Araç Yolculuk Platformu</div>
-   <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
-   <p>Fiziksel enerji/karbon/yıpranma rota optimizasyonu, Türkçe ABSA mola önerisi ve YOLOv8 yol hasarı &amp; trafik işareti algılama tek platformda.</p>
+ <header class="topbar">
+  <a class="brand" href="#top">
+   <div class="brand-mark">ϟ</div>
+   <div>YolEnerji v4<small>3B FİZİK · BERTURK NLP · YOLOv8 · LSTM</small></div>
+  </a>
+  <nav class="nav" aria-label="Ana sekmeler">
+   <button class="nav-btn active" data-tab="tab-route">🗺 Rota &amp; Mola</button>
+   <button class="nav-btn" data-tab="tab-nlp">💬 NLP &amp; Yorumlar</button>
+   <button class="nav-btn" data-tab="tab-vision">📷 YOLO &amp; Kitle Haritası</button>
+   <button class="nav-btn" data-tab="tab-xai">📊 XAI, ML &amp; Geçmiş</button>
+  </nav>
+  <div class="top-right">
+   <span class="live-pill" id="health-pill"><i class="dot"></i><span id="health-text">Sistem hazır</span></span>
+   <a class="docs-link" href="/docs" target="_blank" rel="noopener" title="OpenAPI / Swagger UI">API /docs ↗</a>
+   <button class="icon-btn" id="theme-toggle" title="Koyu / Açık EV Kokpit Teması" aria-label="Tema değiştir">🌙</button>
   </div>
-  <div class="date-pill" id="world-badge">◷ &nbsp; v4 Çok Modlu Çekirdek</div>
- </div>
- <div class="layout">
-  <aside class="panel">
-   <div class="panel-head"><h2>Yolculuk &amp; Mola Ayarları</h2><span class="tag">PLANLAYICI v4</span></div>
-   <div class="field"><label>ROTA SENARYOSU</label><select class="control" id="scenario"></select></div>
-   <div class="two" id="custom-cities" style="display:none">
-    <div class="field"><label>BAŞLANGIÇ İLİ (81 İL)</label><select class="control" id="origin-city"></select></div>
-    <div class="field"><label>VARIŞ İLİ (81 İL)</label><select class="control" id="dest-city"></select></div>
-   </div>
-   <div class="field"><label>ARAÇ PROFİLİ</label><select class="control" id="vehicle"></select></div>
-   <div class="field"><div class="range-line"><label>BAŞLANGIÇ ŞARJI</label><strong id="soc-label">%80</strong></div><input id="soc" type="range" min="20" max="100" step="5" value="80"></div>
-   <div class="two">
-    <div class="field"><label>VARIŞ ALT SINIRI</label><select class="control" id="floor"><option value="10">%10</option><option value="15" selected>%15</option><option value="20">%20</option><option value="25">%25</option><option value="30">%30</option></select></div>
-    <div class="field"><label>KALKIŞ SAATİ</label><input class="control" id="hour" type="time" value="09:00"></div>
-   </div>
-   <div class="field"><label>YOLCULUK AYI (SICAKLIK &amp; KARBON)</label><select class="control" id="month"></select></div>
-   <div class="two">
-    <div class="field"><label>ZAMAN DEĞERİ (TL/SA)</label><input class="control" id="vot" type="number" min="0" step="50" value="300"></div>
-    <div class="field"><label>MOLA PROFİLİ (NLP)</label><select class="control" id="break-profile"></select></div>
-   </div>
-   <div class="field"><label>BEKLEME KESTİRİM MODELİ (#9)</label><select class="control" id="waiting-model">
-    <option value="synthetic">Sentetik Saatlik Profil</option>
-    <option value="ml_gbdt">ML Gradient Boosting (ACN-Data GBDT)</option>
-    <option value="ml_nn">ML Zaman Serisi Sinir Ağı (Lag-MLP)</option>
-   </select></div>
-   <div class="field"><label>ROTA ÖNCELİĞİ</label><select class="control" id="mode">
-    <option value="balanced">Dengeli (süre + ücret + yıpranma)</option>
-    <option value="comfort">Mola Kalitesi (Konfor · ABSA)</option>
-    <option value="fastest">En hızlı</option>
-    <option value="cheapest">En düşük maliyet</option>
-    <option value="greenest">En düşük karbon</option>
-    <option value="robust">Dayanıklı (yedek istasyonlu)</option>
-   </select></div>
-   <div class="field">
-    <div class="range-line"><label>YOLO YOL HASARI (RDI)</label><strong id="rdi-label">%0 (Temiz)</strong></div>
-    <input id="rdi" type="range" min="0" max="100" step="5" value="0">
-    <div class="range-line" style="margin-top:4px;font-size:10px"><span id="speed-limit-tag">Hız levhası: yok</span><a href="#vision-lab" style="color:var(--green);text-decoration:none;font-weight:700">YOLO'dan al ↓</a></div>
-   </div>
-   <button class="primary" id="submit">⚡ &nbsp; Rotayı &amp; Molaları Hesapla</button>
-   <p class="tiny">Tüketim; hız, eğim, sıcaklık ve YOLO yol hasarı katsayısıyla (crr) hesaplanır. Mola önerileri Türkçe ABSA (BERTurk/baz çizgi) ve mola süresi uyumuyla sıralanır.</p>
-  </aside>
+ </header>
 
-  <section class="content">
-   <div class="card lab" id="nlu-bar" style="margin-bottom:15px;padding:15px 17px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-     <div><h3 class="card-title" style="font-size:13px">Türkçe Doğal Dil Yolculuk Asistanı (NLU · Niyet &amp; Kısıt Çıkarımı)</h3><div class="sub">Form doldurmak yerine Türkçe yazın; sistem koridor, araç, şarj, saat, mevsim, mola profili ve YOLO yol riskini otomatik çıkarıp uygulasın.</div></div>
-     <span class="tag" id="nlu-intent-tag">NLU HAZIR</span>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-     <input class="control" id="nlu-input" style="flex:1;min-width:240px" placeholder="Örn: Ocak ayında sabah 7'de İstanbul'dan Ankara'ya %65 şarjla ailece çıkacağız, mola kalitesi yüksek olsun">
-     <button class="secondary" id="nlu-btn" style="height:40px;padding:0 16px">Asistana Sor ⚡</button>
-    </div>
-    <div class="pill-row" style="margin:8px 0 4px">
-     <button class="pill" data-nlu="Ocak ayında sabah 7'de İstanbul'dan Ankara'ya kompakt araçla %65 şarjla ailece çıkacağız, mola kalitesi yüksek olsun">Kış · Aile · Konfor</button>
-     <button class="pill" data-nlu="Ankara'dan Antalya'ya akşam 6'da %75 şarjla en güvenli rotayı bul, yol biraz çukurlu, sinir ağı bekleme kullansın">Toroslar · Güvenli · ML</button>
-     <button class="pill" data-nlu="Bursa'dan Ankara'ya %70 şarjla çıkacağım, başlangıç şarjım %100 olsaydı ne olurdu?">What-If (XAI) Sorgusu</button>
-    </div>
-    <div id="nlu-out" style="display:none;margin-top:8px;font-size:11px;color:#274837"></div>
+ <main class="page">
+  <div class="hero">
+   <div>
+    <span class="eyebrow">⚡ Çok Modlu Kapalı-Döngü EV Kokpit Platformu</span>
+    <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
+    <p>3B segment eğimli Pareto optimizasyonu, 81 il dinamik yönlendirme, Türkçe ABSA mola önerisi, YOLOv8 yol hasarı tespiti ve Split-Conformal ML bekleme kestirimi tek arayüzde.</p>
    </div>
-
-   <div class="stats">
-    <div class="card stat"><div class="stat-top">TOPLAM YOLCULUK <span class="stat-icon">◷</span></div><strong id="duration">—</strong><small id="drive-sub">sürüş + duraklar</small></div>
-    <div class="card stat"><div class="stat-top">ŞARJ ÜCRETİ <span class="stat-icon">₺</span></div><strong id="cost">—</strong><small id="stop-count">tarife tahmini</small></div>
-    <div class="card stat"><div class="stat-top">BATARYA YIPRANMASI <span class="stat-icon">◔</span></div><strong id="wear">—</strong><small id="wear-sub">kapasite kaybı</small></div>
-    <div class="card stat"><div class="stat-top">ŞEBEKE KARBONU <span class="stat-icon">☁</span></div><strong id="co2">—</strong><small id="co2-sub">yaşam döngüsü CO2e</small></div>
-    <div class="card stat"><div class="stat-top">VARIŞ OLASILIĞI <span class="stat-icon">✓</span></div><strong id="reliab">—</strong><small id="reliab-sub">istasyon arızası altında</small></div>
-    <div class="card stat"><div class="stat-top">MOLA KALİTESİ (NLP) <span class="stat-icon">★</span></div><strong id="break-q">—</strong><small id="arrival-sub">varış şarjı &amp; ABSA</small></div>
+   <div class="hero-badges">
+    <div class="meta-pill" id="world-badge">◷ v4 Çok Modlu Çekirdek</div>
+    <div class="meta-pill" id="db-pill">🗄 SQLite: —</div>
    </div>
+  </div>
 
-   <div class="card map-card">
-    <div class="map-head"><h2 id="route-title">Rota haritası</h2><span id="route-distance">OSRM yol ağı</span></div>
-    <div class="map-wrap">
-     <div id="map"></div>
-     <div class="map-legend">
-      <span class="legend-item"><i class="legend-line"></i>Rota</span>
-      <span class="legend-item"><i class="legend-dot"></i>Aday istasyon</span>
-      <span class="legend-item"><i class="legend-dot sel"></i>Şarj durağı</span>
-      <span class="legend-item"><i class="legend-dot risk"></i>YOLO Yol Riski / Levha</span>
+  <div class="layout">
+   <!-- SIDEBAR CONTROLS -->
+   <aside class="panel">
+    <div class="panel-head">
+     <h2>Yolculuk Ayarları</h2>
+     <span class="tag">PLANLAYICI v4</span>
+    </div>
+
+    <div class="section-mini">Rota ve Araç</div>
+    <div class="field">
+     <label for="scenario">ROTA SENARYOSU</label>
+     <select class="control" id="scenario"></select>
+    </div>
+    <div class="two" id="custom-cities" style="display:none">
+     <div class="field"><label for="origin-city">BAŞLANGIÇ (81 İL)</label><select class="control" id="origin-city"></select></div>
+     <div class="field"><label for="dest-city">VARIŞ (81 İL)</label><select class="control" id="dest-city"></select></div>
+    </div>
+    <div class="field">
+     <label for="vehicle">ARAÇ MODELİ (9 GERÇEK TR EV + PROFİL)</label>
+     <select class="control" id="vehicle"></select>
+    </div>
+
+    <div class="field">
+     <div class="range-line">
+      <label for="soc" style="margin:0">BAŞLANGIÇ BATARYA ŞARJI</label>
+      <strong id="soc-label">%80</strong>
+     </div>
+     <input id="soc" type="range" min="20" max="100" step="5" value="80">
+     <div class="bat-gauge"><div class="bat-fill" id="bat-fill" style="width:80%"></div></div>
+    </div>
+
+    <div class="two">
+     <div class="field">
+      <label for="floor">VARIŞ ALT SINIRI</label>
+      <select class="control" id="floor">
+       <option value="10">%10</option>
+       <option value="15" selected>%15</option>
+       <option value="20">%20</option>
+       <option value="25">%25</option>
+       <option value="30">%30</option>
+      </select>
+     </div>
+     <div class="field"><label for="hour">KALKIŞ SAATİ</label><input class="control" id="hour" type="time" value="09:00"></div>
+    </div>
+
+    <div class="section-mini">Mola, İklim ve Yapay Zekâ</div>
+    <div class="two">
+     <div class="field"><label for="month">YOLCULUK AYI</label><select class="control" id="month"></select></div>
+     <div class="field"><label for="vot">ZAMAN DEĞERİ (₺/SA)</label><input class="control" id="vot" type="number" min="0" step="50" value="300"></div>
+    </div>
+    <div class="field">
+     <label for="break-profile">MOLA PROFİLİ (TÜRKÇE ABSA)</label>
+     <select class="control" id="break-profile"></select>
+    </div>
+    <div class="field">
+     <label for="waiting-model">BEKLEME KESTİRİM MODELİ (BOULDER 6K)</label>
+     <select class="control" id="waiting-model">
+      <option value="synthetic">Sentetik Saatlik Profil</option>
+      <option value="ml_gbdt">ML Gradient Boosting (GBDT + Conformal)</option>
+      <option value="ml_nn" selected>ML Zaman Serisi Sinir Ağı (Lag-MLP + P10/P90)</option>
+     </select>
+    </div>
+    <div class="field">
+     <label for="mode">PARETO ROTA ÖNCELİĞİ</label>
+     <select class="control" id="mode">
+      <option value="balanced">Dengeli (Süre + Maliyet + Yıpranma)</option>
+      <option value="comfort">Mola Kalitesi (4. Amaç · ABSA Konfor)</option>
+      <option value="fastest">En Hızlı</option>
+      <option value="cheapest">En Düşük Maliyet</option>
+      <option value="greenest">En Düşük Karbon (CO₂)</option>
+      <option value="robust">Dayanıklı (Yedek İstasyonlu)</option>
+     </select>
+    </div>
+
+    <div class="section-mini">Yol Yüzeyi Fiziği (YOLO)</div>
+    <div class="field">
+     <div class="range-line">
+      <label for="rdi" style="margin:0">YOL HASAR İNDEKSİ (RDI)</label>
+      <strong id="rdi-label">%0 (Temiz)</strong>
+     </div>
+     <input id="rdi" type="range" min="0" max="100" step="5" value="0">
+     <div class="range-line" style="margin-top:3px;font-size:10.5px">
+      <span id="speed-limit-tag">Hız levhası: yok</span>
+      <button type="button" class="pill" data-tab="tab-vision" style="padding:2px 8px;font-size:10px">YOLO'dan al →</button>
      </div>
     </div>
-   </div>
 
-   <div class="data-alert" id="alert"><span class="alert-icon">ⓘ</span><div><b>Veri kapsamı ve model şeffaflığı</b><span id="alert-text">Yolculuk hesaplanınca istasyon verisi, sıcaklık, karbon, ABSA ve YOLO yol durumu özeti burada gösterilir.</span> &nbsp; <a href="https://lisans.epdk.gov.tr/epvys-web/faces/pages/lisans/elektrikSarjAgiIsletmeci/sarjIstasyonuOzetSorgula.xhtml" target="_blank" rel="noopener">EPDK resmî listesi ↗</a></div></div>
+    <button class="primary" id="submit">⚡ Rotayı &amp; Molaları Hesapla</button>
+    <p class="tiny">Tüketim; 3B kümülatif tırmanış/rejenerasyon, sıcaklık ve YOLO yuvarlanma direnci (crr) katsayısıyla hesaplanır. Aktif kitle hasarları otomatik yansıtılır.</p>
+   </aside>
 
-   <div class="lower">
-    <div class="card options">
-     <h3 class="card-title">Süre, maliyet, karbon ve mola seçenekleri</h3>
-     <div class="sub">Pareto cephesi: nokta büyüdükçe CO2 artar. "Mola" seçeneği benzer süreli rotalar arasından ABSA mola kalitesi en yüksek olanı seçer.</div>
-     <div class="mode-row">
-      <button class="mode active" data-mode="balanced">Dengeli</button>
-      <button class="mode" data-mode="comfort">Mola (ABSA)</button>
-      <button class="mode" data-mode="fastest">En hızlı</button>
-      <button class="mode" data-mode="cheapest">En ucuz</button>
-      <button class="mode" data-mode="greenest">En yeşil</button>
-      <button class="mode" data-mode="robust">Dayanıklı</button>
+   <!-- MAIN WORKSPACE -->
+   <section class="content">
+    <!-- NLU NATURAL LANGUAGE ASSISTANT BAR -->
+    <div class="card nlu-card" id="nlu-bar">
+     <div class="nlu-head">
+      <div>
+       <h3 class="card-title" style="font-size:13.5px">🎙 Türkçe Nöro-Sembolik Yolculuk Asistanı (NLU · 81 İl &amp; OOD Korumalı)</h3>
+       <div class="sub">Doğal Türkçe yazın; koridor/il, EV modeli, başlangıç şarjı, saat, mevsim, mola profili ve yol hasarı otomatik çıkarılıp uygulansın.</div>
+      </div>
+      <span class="tag" id="nlu-intent-tag">NLU HAZIR</span>
      </div>
-     <div class="chart" id="chart"><span class="axis-y">Ücret + yıpranma (TL)</span><span class="axis-x">Toplam süre (dk)</span><svg id="plot"></svg></div>
-    </div>
-    <div class="card route-list">
-     <div class="list-head"><div><h3 class="card-title">Şarj durakları &amp; Kişiselleştirilmiş Mola Önerileri</h3><div class="sub">Her durağın bekleme+şarj süresine, varış saatine ve Türkçe ABSA yorum puanlarına göre ilk 3 mekân.</div></div><div style="display:flex;align-items:center;gap:8px"><span class="count" id="stop-summary"></span><button class="secondary" id="export-md-btn" style="padding:5px 9px;font-size:10px">Rapor İndir (.md)</button></div></div>
-     <div id="stops"><div class="empty">Rota hesaplanıyor…</div></div>
-    </div>
-   </div>
-
-   <div class="v4-grid">
-    <div class="card lab" id="absa-lab">
-     <div class="list-head"><div><h3 class="card-title">Türkçe ABSA Duygu Analizi Laboratuvarı</h3><div class="sub">Mola mekânı yorumunu 5 boyutta (temizlik, yemek/kahve, fiyat, servis, ortam) canlı analiz eder.</div></div><span class="tag" id="absa-backend-tag">ABSA</span></div>
-     <div class="pill-row">
-      <button class="pill" data-review="Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.">Karışık yorum (zıtlık)</button>
-      <button class="pill" data-review="Yemekler çok lezzetli, ortam ferah ve aile için güvenli, personel güler yüzlü ve fiyatlar makul.">Olumlu tesis yorumu</button>
-      <button class="pill" data-review="Tuvaletler temiz değildi, hiç memnun kalmadık. Kahve soğuk geldi ve otopark karanlıktı.">Olumsuzluk (değil/hiç)</button>
+     <div class="nlu-input-row">
+      <input class="control" id="nlu-input" placeholder="Örn: Yarın sabah Togg T10X V2 ile İstanbul'dan Samsun'a %70 şarjla ailece konforlu gidelim">
+      <button class="secondary brand-outline" id="nlu-btn" style="height:42px;padding:0 18px">Asistana Sor ⚡</button>
      </div>
-     <textarea class="control" id="review-input" rows="3" placeholder="Türkçe bir dinlenme tesisi / kafe yorumu yazın...">Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.</textarea>
-     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;gap:10px">
-      <span id="absa-overall" class="badge">Analiz bekleniyor</span>
-      <button class="secondary" id="analyze-btn">ABSA ile Analiz Et</button>
+     <div class="pill-row" style="margin:8px 0 0">
+      <button class="pill" data-nlu="Yarın sabah Togg T10X V2 ile İstanbul'dan Samsun'a %70 şarjla ailece konforlu gidelim">81 İl · Togg T10X · Konfor</button>
+      <button class="pill" data-nlu="Ocak ayında sabah 7'de İstanbul'dan Ankara'ya %65 şarjla ailece çıkacağız, mola kalitesi yüksek olsun">Kış · Aile · ABSA</button>
+      <button class="pill" data-nlu="Ankara'dan Antalya'ya akşam 6'da %75 şarjla en güvenli rotayı bul, yol biraz çukurlu, sinir ağı bekleme kullansın">Toroslar · Dayanıklı · ML</button>
+      <button class="pill" data-nlu="Bursa'dan Ankara'ya %70 şarjla çıkacağım, başlangıç şarjım %100 olsaydı ne olurdu?">What-If (XAI)</button>
+      <button class="pill" data-nlu="Bana güzel bir mercimek çorbası tarifi verir misin?">OOD Güvenlik Testi</button>
      </div>
-     <div class="absa-bars" id="absa-bars"></div>
+     <div class="nlu-out" id="nlu-out"></div>
     </div>
 
-    <div class="card lab" id="vision-lab">
-     <div class="list-head"><div><h3 class="card-title">YOLO Dashcam Yol Hasarı &amp; Trafik İşareti Algılama</h3><div class="sub">RDD2022 yol hasarı (çukur/çatlak) ve trafik işareti tespiti; doğrudan fiziksel enerji modeline (crr, hız) bağlanır.</div></div><span class="tag" id="vision-backend-tag">YOLO / CV</span></div>
-     <div class="pill-row" id="sample-scenes"></div>
-     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <input type="file" id="road-file" accept="image/*" style="font-size:11px;flex:1">
-      <button class="secondary" id="upload-road-btn">Yüklenen Fotoğrafı Analiz Et</button>
+    <!-- 6 LIVE KPI TELEMETRY CARDS -->
+    <div class="stats" id="kpi-bar">
+     <div class="card stat">
+      <div class="stat-top">TOPLAM YOLCULUK <span class="stat-icon">◷</span></div>
+      <strong id="duration">—</strong>
+      <small id="drive-sub">sürüş + duraklar</small>
      </div>
-     <div class="vision-preview" id="vision-preview" style="display:none">
-      <img id="vision-img" alt="YOLO tespit çıktısı">
-      <div class="vision-meta">
-       <div class="vision-kpis">
-        <div class="vkpi">YOL HASAR İNDEKSİ (RDI)<strong id="v-rdi">—</strong></div>
-        <div class="vkpi">TESPİT EDİLEN HIZ LEVHASI<strong id="v-speed">—</strong></div>
-        <div class="vkpi">HASAR / LEVHA SAYISI<strong id="v-counts">—</strong></div>
+     <div class="card stat accent">
+      <div class="stat-top">ŞARJ ÜCRETİ <span class="stat-icon">₺</span></div>
+      <strong id="cost">—</strong>
+      <small id="stop-count">tarife tahmini</small>
+     </div>
+     <div class="card stat info">
+      <div class="stat-top">BATARYA YIPRANMASI <span class="stat-icon">◔</span></div>
+      <strong id="wear">—</strong>
+      <small id="wear-sub">kapasite kaybı</small>
+     </div>
+     <div class="card stat">
+      <div class="stat-top">ŞEBEKE KARBONU <span class="stat-icon">☁</span></div>
+      <strong id="co2">—</strong>
+      <small id="co2-sub">yaşam döngüsü CO₂e</small>
+     </div>
+     <div class="card stat">
+      <div class="stat-top">VARIŞ OLASILIĞI <span class="stat-icon">✓</span></div>
+      <strong id="reliab">—</strong>
+      <small id="reliab-sub">istasyon arızası altında</small>
+     </div>
+     <div class="card stat purple">
+      <div class="stat-top">MOLA KALİTESİ (ABSA) <span class="stat-icon">★</span></div>
+      <strong id="break-q">—</strong>
+      <small id="arrival-sub">varış şarjı &amp; crr</small>
+     </div>
+    </div>
+
+    <!-- WORKSPACE TAB BAR -->
+    <div class="tab-bar" role="tablist">
+     <button class="tab-pill active" data-tab="tab-route">🗺 Harita &amp; Rota Planı <span class="tab-badge" id="badge-stops">0</span></button>
+     <button class="tab-pill" data-tab="tab-nlp">💬 Türkçe ABSA &amp; Yorumlar <span class="tab-badge" id="badge-reviews">0</span></button>
+     <button class="tab-pill" data-tab="tab-vision">📷 YOLO Dashcam &amp; Kitle Hasar <span class="tab-badge" id="badge-hazards">0</span></button>
+     <button class="tab-pill" data-tab="tab-xai">📊 XAI, Conformal ML &amp; Geçmiş <span class="tab-badge" id="badge-trips">0</span></button>
+    </div>
+
+    <!-- ================= TAB 1: ROUTE & MAP ================= -->
+    <div class="tab-pane active" id="tab-route">
+     <div class="card map-card">
+      <div class="map-head">
+       <div>
+        <h2 id="route-title">Rota haritası</h2>
+        <div class="sub" id="route-distance">OSRM yol ağı ve gerçek şarj istasyonları</div>
        </div>
-       <div class="det-list" id="v-dets"></div>
-       <div class="impact-box" id="v-impact">
-        <span id="v-impact-text">Fiziksel enerji etkisi hesaplanıyor…</span>
-        <button class="secondary" id="apply-road-btn">Rotaya &amp; Enerjiye Uygula ⚡</button>
+       <div class="map-head-right">
+        <button class="secondary" id="fit-map-btn" style="padding:6px 10px;font-size:11px">⌖ Haritayı Sığdır</button>
+        <button class="secondary" id="export-md-btn" style="padding:6px 10px;font-size:11px">↓ Rapor (.md)</button>
        </div>
+      </div>
+      <div class="map-wrap">
+       <div id="map"></div>
+       <div class="map-legend">
+        <span class="legend-item"><i class="legend-line"></i>Rota</span>
+        <span class="legend-item"><i class="legend-dot"></i>Aday istasyon</span>
+        <span class="legend-item"><i class="legend-dot sel"></i>Şarj durağı</span>
+        <span class="legend-item"><i class="legend-dot risk"></i>YOLO / Kitle Yol Riski</span>
+       </div>
+      </div>
+      <div class="journey-ribbon" id="journey-ribbon">
+       <div class="empty" style="padding:8px;width:100%">Rota hesaplanınca batarya SoC yolculuk çizelgesi burada görünecektir…</div>
+      </div>
+     </div>
+
+     <div class="data-alert" id="alert">
+      <span class="alert-icon">ⓘ</span>
+      <div>
+       <b>Veri kapsamı ve model şeffaflığı</b>
+       <span id="alert-text">Yolculuk hesaplanınca istasyon verisi, sıcaklık, karbon, ABSA ve YOLO yol durumu özeti burada gösterilir.</span>
+       &nbsp; <a href="https://lisans.epdk.gov.tr/epvys-web/faces/pages/lisans/elektrikSarjAgiIsletmeci/sarjIstasyonuOzetSorgula.xhtml" target="_blank" rel="noopener">EPDK resmî listesi ↗</a>
+      </div>
+     </div>
+
+     <div class="lower">
+      <div class="card options">
+       <h3 class="card-title">Pareto Cephesi: Süre × Maliyet × CO₂ × Mola</h3>
+       <div class="sub">Nokta boyutu CO₂ salımını gösterir. İmleci noktaların üzerine getirerek alternatif Pareto çözümlerini inceleyin.</div>
+       <div class="mode-row">
+        <button class="mode active" data-mode="balanced">Dengeli</button>
+        <button class="mode" data-mode="comfort">Mola (ABSA)</button>
+        <button class="mode" data-mode="fastest">En Hızlı</button>
+        <button class="mode" data-mode="cheapest">En Ucuz</button>
+        <button class="mode" data-mode="greenest">En Yeşil</button>
+        <button class="mode" data-mode="robust">Dayanıklı</button>
+       </div>
+       <div class="chart" id="chart">
+        <span class="axis-y">Ücret + Yıpranma (TL)</span>
+        <span class="axis-x">Toplam Süre (dk)</span>
+        <svg id="plot"></svg>
+        <div class="svg-tooltip" id="pareto-tip"></div>
+       </div>
+      </div>
+
+      <div class="card route-list">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">Şarj Durakları &amp; Kişiselleştirilmiş Mola Önerileri</h3>
+         <div class="sub">Her durağın bekleme+şarj süresine, varış saatine ve gerçek OSM + Türkçe ABSA puanına göre en iyi 3 mekân.</div>
+        </div>
+        <span class="count" id="stop-summary">0 durak</span>
+       </div>
+       <div id="stops"><div class="empty">Rota hesaplanıyor…</div></div>
+      </div>
+     </div>
+
+     <div class="card table-card" id="compare">
+      <div class="table-head">
+       <div>
+        <h3 class="card-title">Yöntem ve Strateji Karşılaştırması</h3>
+        <div class="sub">Tüm planlar aynı 3B fiziksel enerji, yol hasarı (RDI), karbon ve batarya yıpranma modeliyle değerlendirilir.</div>
+       </div>
+       <span class="tag" id="world-tag">—</span>
+      </div>
+      <table class="table">
+       <thead><tr><th>STRATEJİ</th><th>SÜRE</th><th>ÜCRET</th><th>YIPRANMA</th><th>CO₂</th><th>VARIŞ ŞARJI</th><th>VARIŞ OLASILIĞI</th><th>DURUM</th></tr></thead>
+       <tbody id="compare-rows"><tr><td colspan="8" class="empty">Hesaplama bekleniyor.</td></tr></tbody>
+      </table>
+     </div>
+
+     <div class="card table-card" id="stations">
+      <div class="table-head">
+       <div>
+        <h3 class="card-title">Koridor Üzerindeki Şarj İstasyonları</h3>
+        <div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görebilirsiniz.</div>
+       </div>
+       <span class="tag" id="station-count">0 istasyon</span>
+      </div>
+      <table class="table">
+       <thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead>
+       <tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody>
+      </table>
+     </div>
+    </div>
+
+    <!-- ================= TAB 2: TURKISH ABSA & COMMUNITY REVIEWS ================= -->
+    <div class="tab-pane" id="tab-nlp">
+     <div class="v4-grid" style="margin-top:0">
+      <div class="card lab" id="absa-lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">Türkçe ABSA Duygu Analizi Laboratuvarı</h3>
+         <div class="sub">Mola mekânı yorumunu 5 boyutta (temizlik, yemek/kahve, fiyat, servis, ortam) canlı analiz eder.</div>
+        </div>
+        <span class="tag" id="absa-backend-tag">ABSA</span>
+       </div>
+       <div class="pill-row">
+        <button class="pill" data-review="Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.">Karışık (Zıtlık)</button>
+        <button class="pill" data-review="Yemekler çok lezzetli, ortam ferah ve aile için güvenli, personel güler yüzlü ve fiyatlar makul.">Olumlu Tesis</button>
+        <button class="pill" data-review="Tuvaletler temiz değildi, hiç memnun kalmadık. Kahve soğuk geldi ve otopark karanlıktı.">Olumsuzluk (değil/hiç)</button>
+       </div>
+       <textarea class="control" id="review-input" rows="3" placeholder="Türkçe bir dinlenme tesisi / kafe yorumu yazın...">Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.</textarea>
+       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap">
+        <span id="absa-overall" class="badge">Analiz bekleniyor</span>
+        <button class="secondary brand-outline" id="analyze-btn">ABSA ile Analiz Et ⚡</button>
+       </div>
+       <div class="absa-bars" id="absa-bars"></div>
+      </div>
+
+      <div class="card lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">Canlı Mola Yorumu Ekle (SQLite + Otomatik ABSA)</h3>
+         <div class="sub">Şarj molası sonrası deneyiminizi kaydedin; sistem yorumu anında 5 boyutta puanlayıp veritabanına işler.</div>
+        </div>
+        <span class="tag">POST /api/reviews</span>
+       </div>
+       <div class="two" style="margin-top:10px">
+        <div class="field"><label for="rev-poi-name">TESİS / KAFE ADI</label><input class="control" id="rev-poi-name" placeholder="Örn: Bolu Highway Kafe" value="Bolu Highway Dinlenme Tesisi"></div>
+        <div class="field"><label for="rev-poi-id">MEKÂN KODU</label><input class="control" id="rev-poi-id" placeholder="OSM-POI-1" value="OSM-BOLU-01"></div>
+       </div>
+       <div class="field">
+        <label for="rev-text">TÜRKÇE DENEYİM YORUMU</label>
+        <textarea class="control" id="rev-text" rows="2" placeholder="Kahvesi, temizliği, servisi ve fiyatları nasıldı?">Kahvesi harika ve tuvaletler tertemizdi, şarj beklerken rahatça dinlendik.</textarea>
+       </div>
+       <button class="secondary brand-outline" id="save-review-btn">✓ Yorumu Puanla ve Kaydet</button>
+       <div class="section-mini" style="margin-top:14px">Son Kaydedilen Sürücü Yorumları</div>
+       <div class="feed-list" id="reviews-feed"><div class="empty">Henüz kayıtlı kullanıcı yorumu yok.</div></div>
       </div>
      </div>
     </div>
-   </div>
 
-   <div class="card lab" id="xai-panel" style="margin-top:14px">
-    <div class="list-head">
-     <div><h3 class="card-title">Açıklanabilir Karar (XAI) &amp; "Ne Olurdu?" (What-If) Analizi (#10, #12)</h3><div class="sub">Seçilen rotanın Pareto gerekçesi ve 5 karşı-olgusal senaryoda (SoC, kalkış saati, mevsim, YOLO yol hasarı, ABSA konfor) somut farklar.</div></div>
-     <button class="secondary" id="whatif-btn">5 Karşı-Olgusal Senaryoyu Çalıştır ⚡</button>
-    </div>
-    <ul id="xai-reasons" style="margin:10px 0 10px 18px;padding:0;font-size:12px;color:#2e463a;line-height:1.6"></ul>
-    <div id="xai-top-rec" class="impact-box" style="display:none;margin-bottom:10px"></div>
-    <div id="xai-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px"></div>
-   </div>
+    <!-- ================= TAB 3: YOLO DASHCAM & CROWDSOURCED HAZARDS ================= -->
+    <div class="tab-pane" id="tab-vision">
+     <div class="v4-grid" style="margin-top:0">
+      <div class="card lab" id="vision-lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">YOLO Dashcam Yol Hasarı &amp; Trafik İşareti Algılama</h3>
+         <div class="sub">RDD2022 yol hasarı (D00–D40) ve hız levhası tespiti; doğrudan fiziksel enerji modeline (crr, hız) bağlanır.</div>
+        </div>
+        <span class="tag" id="vision-backend-tag">YOLO / CV</span>
+       </div>
+       <div class="pill-row" id="sample-scenes"></div>
 
-   <div class="v4-grid" id="ml-audit">
-    <div class="card lab">
-     <div class="list-head"><div><h3 class="card-title">24 Saatlik Bekleme Kestirimi (#9 ML Kıyaslama)</h3><div class="sub" id="wait-chart-sub">Koridor DC istasyonu için Sentetik vs. GBDT vs. Zaman Serisi Sinir Ağı (dk).</div></div><div style="display:flex;gap:5px"><button class="pill" id="btn-weekday">Hafta İçi</button><button class="pill" id="btn-weekend">Hafta Sonu</button></div></div>
-     <div class="chart" id="wait-chart" style="height:175px"><span class="axis-y">Bekleme (dk)</span><span class="axis-x">Saat (00–23)</span><svg id="wait-plot"></svg></div>
-     <div class="asp-mini" style="margin-top:6px"><span class="asp-chip" style="border-color:#94a3b8">━ Sentetik</span><span class="asp-chip" style="border-color:#d97706;color:#995c0f">━ ML GBDT</span><span class="asp-chip" style="border-color:#14744e;color:#14744e">━ <b>Sinir Ağı (Lag-MLP)</b></span></div>
-    </div>
-    <div class="card lab">
-     <div class="list-head"><div><h3 class="card-title">Veri Kalitesi &amp; SHA-256 Köken Denetimi (#6)</h3><div class="sub">Manifest dosya bütünlüğü, istasyon güç doluluğu ve kurulu yapay zekâ arka uçları.</div></div><span class="tag" id="prov-status">Denetleniyor</span></div>
-     <div id="prov-body" class="absa-bars" style="margin-top:10px"><div class="empty">Köken raporu yükleniyor…</div></div>
-    </div>
-   </div>
+       <div class="dropzone" id="dropzone">
+        <div class="dropzone-title">📷 Dashcam Fotoğrafını Buraya Sürükleyin veya Seçin</div>
+        <div class="dropzone-sub" id="dropzone-file">PNG / JPG desteklenir (maks. 8 MB)</div>
+        <input type="file" id="road-file" accept="image/*" style="display:none">
+       </div>
+       <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">
+        <button class="secondary brand-outline" id="upload-road-btn">Yüklenen Fotoğrafı Analiz Et ⚡</button>
+       </div>
 
-   <div class="card table-card" id="compare"><div class="table-head"><div><h3 class="card-title">Yöntem karşılaştırması</h3><div class="sub">Tüm planlar aynı fiziksel tüketim, yol hasarı (RDI), karbon ve yıpranma modeliyle değerlendirilir.</div></div><span class="tag" id="world-tag">—</span></div><table class="table"><thead><tr><th>STRATEJİ</th><th>SÜRE</th><th>ÜCRET</th><th>YIPRANMA</th><th>CO2</th><th>VARIŞ ŞARJI</th><th>VARIŞ OLASILIĞI</th><th>DURUM</th></tr></thead><tbody id="compare-rows"><tr><td colspan="8" class="empty">Hesaplama bekleniyor.</td></tr></tbody></table></div>
-   <div class="card table-card" id="stations"><div class="table-head"><div><h3 class="card-title">Rota üzerindeki istasyonlar</h3><div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görün.</div></div><span class="tag" id="station-count">0 istasyon</span></div><table class="table"><thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead><tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody></table></div>
-   <div class="sub" id="about" style="text-align:center;margin:20px 0">YolEnerji v4 · Yol/POI: © OpenStreetMap (ODbL), OSRM · Sıcaklık: ERA5 · Karbon: EPİAŞ + IPCC AR5 · NLP: BERTurk ABSA + Türkçe Baz Çizgi · CV: YOLOv8 RDD2022 + TTVS · Akademik simülasyon aracıdır.</div>
-  </section>
- </div>
-</main></div><div class="toast" id="toast"></div>
+       <div class="vision-preview" id="vision-preview" style="display:none">
+        <img id="vision-img" alt="YOLO tespit çıktısı">
+        <div class="vision-meta">
+         <div class="vision-kpis">
+          <div class="vkpi">YOL HASAR İNDEKSİ (RDI)<strong id="v-rdi">—</strong></div>
+          <div class="vkpi">HIZ LEVHASI<strong id="v-speed">—</strong></div>
+          <div class="vkpi">TESPİT SAYISI<strong id="v-counts">—</strong></div>
+         </div>
+         <div class="det-list" id="v-dets"></div>
+         <div class="impact-box" id="v-impact">
+          <span id="v-impact-text">Fiziksel enerji etkisi hesaplanıyor…</span>
+          <button class="secondary brand-outline" id="apply-road-btn">Rotaya &amp; Enerjiye Uygula ⚡</button>
+         </div>
+        </div>
+       </div>
+      </div>
+
+      <div class="card lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">Kitle Kaynaklı Yol Hasarı Haritası (Kapalı Döngü)</h3>
+         <div class="sub">Kaydedilen hasarlar SQLite veritabanına yazılır ve sonraki tüm sürücülerin `/api/plan` rotalarına otomatik enjekte edilir.</div>
+        </div>
+        <span class="tag">POST /api/hazards</span>
+       </div>
+
+       <div class="two" style="margin-top:10px">
+        <div class="field"><label for="haz-start">BAŞLANGIÇ KM</label><input class="control" id="haz-start" type="number" min="0" value="180"></div>
+        <div class="field"><label for="haz-end">BİTİŞ KM</label><input class="control" id="haz-end" type="number" min="5" value="230"></div>
+       </div>
+       <div class="two">
+        <div class="field"><label for="haz-label">HASAR AÇIKLAMASI</label><input class="control" id="haz-label" value="Bolu Geçidi Çukur Kesimi"></div>
+        <div class="field"><label for="haz-rdi">RDI ŞİDDETİ (0–100%)</label><input class="control" id="haz-rdi" type="number" min="5" max="100" value="65"></div>
+       </div>
+       <button class="secondary brand-outline" id="save-hazard-btn">⚠ Kitle Haritasına Kaydet &amp; Rotayı Güncelle</button>
+
+       <div class="section-mini" style="margin-top:14px">Aktif Kitle Kaynaklı Hasar Bildirimleri</div>
+       <div class="feed-list" id="hazards-feed"><div class="empty">Aktif hasar bildirimi bulunmuyor.</div></div>
+      </div>
+     </div>
+    </div>
+
+    <!-- ================= TAB 4: XAI, CONFORMAL ML & HISTORY ================= -->
+    <div class="tab-pane" id="tab-xai">
+     <div class="card lab" id="xai-panel">
+      <div class="list-head">
+       <div>
+        <h3 class="card-title">Açıklanabilir Karar (XAI) &amp; "Ne Olurdu?" (What-If) Analizi</h3>
+        <div class="sub">Seçilen rotanın Pareto gerekçesi ve 5 karşı-olgusal senaryoda (SoC, saat, mevsim, yol hasarı, konfor) somut süre/maliyet farkları.</div>
+       </div>
+       <button class="secondary brand-outline" id="whatif-btn">5 Karşı-Olgusal Senaryoyu Çalıştır ⚡</button>
+      </div>
+      <ul id="xai-reasons" style="margin:10px 0 10px 18px;padding:0;font-size:12.5px;color:var(--ink-2);line-height:1.65"></ul>
+      <div id="xai-top-rec" class="impact-box" style="display:none;margin-bottom:10px"></div>
+      <div id="xai-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px"></div>
+     </div>
+
+     <div class="v4-grid" id="ml-audit">
+      <div class="card lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">24 Saatlik Bekleme Kestirimi &amp; Split-Conformal [P10, P90]</h3>
+         <div class="sub" id="wait-chart-sub">Koridor DC istasyonu için Sentetik vs GBDT vs Sinir Ağı + %80 belirsizlik bandı (dk).</div>
+        </div>
+        <div style="display:flex;gap:5px">
+         <button class="pill active" id="btn-weekday">Hafta İçi</button>
+         <button class="pill" id="btn-weekend">Hafta Sonu</button>
+        </div>
+       </div>
+       <div class="chart" id="wait-chart" style="height:215px">
+        <span class="axis-y">Bekleme (dk)</span>
+        <span class="axis-x">Saat (00–23)</span>
+        <svg id="wait-plot"></svg>
+        <div class="svg-tooltip" id="wait-tip"></div>
+       </div>
+       <div class="asp-mini" style="margin-top:8px">
+        <span class="asp-chip" style="border-color:#94a3b8">┄ Sentetik</span>
+        <span class="asp-chip" style="border-color:#f59e0b;color:#d97706">━ ML GBDT</span>
+        <span class="asp-chip" style="border-color:var(--brand);color:var(--brand)">━ <b>Sinir Ağı (P50)</b></span>
+        <span class="asp-chip" style="background:var(--brand-soft);border-color:var(--brand)">▒ <b>Conformal [P10, P90]</b></span>
+       </div>
+      </div>
+
+      <div class="card lab">
+       <div class="list-head">
+        <div>
+         <h3 class="card-title">Veri Kalitesi &amp; SHA-256 Köken Denetimi</h3>
+         <div class="sub">10/10 veri manifesti SHA-256 bütünlüğü ve kurulu yapay zekâ arka uçları.</div>
+        </div>
+        <span class="tag" id="prov-status">Denetleniyor</span>
+       </div>
+       <div id="prov-body" class="absa-bars" style="margin-top:10px"><div class="empty">Köken raporu yükleniyor…</div></div>
+      </div>
+     </div>
+
+     <div class="card table-card">
+      <div class="table-head">
+       <div>
+        <h3 class="card-title">Son Planlanan Yolculuk Geçmişi (SQLite)</h3>
+        <div class="sub">`/api/plan` ile hesaplanan yolculuklar otomatik olarak veritabanında saklanır.</div>
+       </div>
+       <button class="secondary" id="refresh-trips-btn" style="padding:6px 10px;font-size:11px">↻ Yenile</button>
+      </div>
+      <table class="table">
+       <thead><tr><th>ZAMAN</th><th>ROTA</th><th>ARAÇ</th><th>MOD</th><th>SÜRE</th><th>MALİYET</th><th>CO₂</th><th>DURAK</th></tr></thead>
+       <tbody id="trips-rows"><tr><td colspan="8" class="empty">Yolculuk geçmişi yükleniyor…</td></tr></tbody>
+      </table>
+     </div>
+    </div>
+
+    <div class="sub" id="about" style="text-align:center;margin:22px 0 0">
+     YolEnerji v4 · Harita/POI: © OpenStreetMap (ODbL), OSRM · Sıcaklık: ERA5 · Karbon: EPİAŞ + IPCC AR5 · NLP: BERTurk ABSA · CV: YOLOv8s-RDD · Bekleme: City of Boulder (CC0) + Split-Conformal · <a href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+    </div>
+   </section>
+  </div>
+ </main>
+</div>
+
+<div class="toast" id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/assets/app.js"></script>
-</body></html>
+</body>
+</html>

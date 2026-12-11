@@ -108,8 +108,18 @@ class PersistenceAndSwaggerAPITests(unittest.TestCase):
 
         with self.client.get("/assets/styles.css") as r_css:
             self.assertEqual(r_css.status_code, 200)
+            self.assertIn(b'[data-theme="dark"]', r_css.data)
         with self.client.get("/assets/app.js") as r_js:
             self.assertEqual(r_js.status_code, 200)
+            js_text = r_js.data.decode("utf-8")
+        with self.client.get("/") as r_idx:
+            self.assertEqual(r_idx.status_code, 200)
+            html_text = r_idx.data.decode("utf-8")
+
+        import re
+        html_ids = set(re.findall(r'id="([^"]+)"', html_text))
+        js_ids = set(re.findall(r"\$\('([^']+)'\)", js_text))
+        self.assertEqual(sorted(js_ids - html_ids), [], "app.js içinde HTML'de bulunmayan DOM kimlikleri var")
 
 
 if __name__ == "__main__":
