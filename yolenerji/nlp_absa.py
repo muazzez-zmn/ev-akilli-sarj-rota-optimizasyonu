@@ -17,10 +17,14 @@
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
+import hashlib
 import math
 import re
 from typing import Iterable
+
+import numpy as np
 
 ASPECTS = ("temizlik", "yemek_kahve", "fiyat", "servis", "ortam_guvenlik")
 
@@ -243,6 +247,211 @@ class LexiconABSA:
         return res.overall_polarity, res.overall_score
 
 
+POLARITY_CLASSES = ("negative", "neutral", "positive")
+_POL_TO_IDX = {c: i for i, c in enumerate(POLARITY_CLASSES)}
+
+
+class TfidfLinearABSA:
+    """Saf NumPy yön-koşullu TF-IDF (kelime 1–2 + Türkçe karakter 3–4 n-gram) + Doğrusal ML ABSA (Issue #31).
+
+    İki kayıp fonksiyonu destekler:
+      * `loss="softmax"`: L2 düzenlileştirmeli Çok Sınıflı Lojistik Regresyon (Adam + sınıf dengeleme).
+      * `loss="svm"`:     L2 düzenlileştirmeli Bire-Karşı-Hepsi Doğrusal SVM (Kare Menteşe Kaybı / L2-Hinge).
+    """
+
+    def __init__(
+        self,
+        loss: str = "softmax",
+        max_features: int = 3500,
+        l2: float = 2e-4,
+        epochs: int = 60,
+        lr: float = 0.08,
+        seed: int = 42,
+    ):
+        if loss not in ("softmax", "svm"):
+            raise ValueError("loss 'softmax' veya 'svm' olmalıdır")
+        self.loss = loss
+        self.max_features = int(max_features)
+        self.l2 = float(l2)
+        self.epochs = int(epochs)
+        self.lr = float(lr)
+        self.seed = int(seed)
+        self.name = f"tfidf-{'logreg' if loss == 'softmax' else 'linsvm'}-tr-absa"
+        self.vocab_: dict[str, int] = {}
+        self.idf_: np.ndarray | None = None
+        self.W_: np.ndarray | None = None
+        self.b_: np.ndarray | None = None
+        self._lex_helper = LexiconABSA()
+
+    @staticmethod
+    def _extract_tokens(text: str, aspect: str = "") -> list[str]:
+        low = tr_lower(str(text or ""))
+        words = _TOKEN_RE.findall(low)
+        feats: list[str] = []
+        # Kelime unigram + bigram
+        for w in words:
+            if len(w) >= 2:
+                feats.append("w:" + w)
+        for i in range(len(words) - 1):
+            feats.append(f"b:{words[i]}_{words[i + 1]}")
+        # Türkçe eklemeli morfoloji için karakter 3–4 n-gramları (kök + olumsuzluk ekleri)
+        for w in words:
+            if len(w) >= 4:
+                padded = f"<{w}>"
+                for n in (3, 4):
+                    for j in range(len(padded) - n + 1):
+                        feats.append("c:" + padded[j: j + n])
+        # Yön (aspect) koşullu öznitelikler ve yön çevresi penceresi
+        asp_low = tr_lower(str(aspect or "")).strip()
+        if asp_low:
+            feats.append("asp:" + asp_low)
+            kws = ASPECT_KEYWORDS.get(asp_low, (asp_low,))
+            for i, w in enumerate(words):
+                if any(w.startswith(k) for k in kws if len(k) >= 2):
+                    for j in range(max(0, i - 3), min(len(words), i + 4)):
+                        feats.append(f"ctx:{asp_low}:{words[j]}")
+        return feats
+
+    def _vectorize(self, texts: list[str], aspects: list[str], fit_vocab: bool = False) -> np.ndarray:
+        docs = [self._extract_tokens(t, a) for t, a in zip(texts, aspects)]
+        n_docs = len(docs)
+        if fit_vocab:
+            df_counts: Counter[str] = Counter()
+            for toks in docs:
+                for tok in set(toks):
+                    df_counts[tok] += 1
+            # En az 2 belgede geçen ve en bilgilendirici terimleri tut
+            kept = [tok for tok, c in df_counts.most_common() if 2 <= c <= max(2, int(0.85 * n_docs))]
+            kept = kept[: self.max_features]
+            self.vocab_ = {tok: idx for idx, tok in enumerate(kept)}
+            idf = np.zeros(len(self.vocab_), dtype=np.float32)
+            for tok, idx in self.vocab_.items():
+                idf[idx] = math.log((1.0 + n_docs) / (1.0 + df_counts[tok])) + 1.0
+            self.idf_ = idf
+
+        d = len(self.vocab_)
+        X = np.zeros((n_docs, d), dtype=np.float32)
+        if d == 0:
+            return X
+        for i, toks in enumerate(docs):
+            tf: Counter[int] = Counter()
+            for tok in toks:
+                j = self.vocab_.get(tok)
+                if j is not None:
+                    tf[j] += 1
+            if tf:
+                for j, cnt in tf.items():
+                    X[i, j] = (1.0 + math.log(cnt)) * self.idf_[j]
+                norm = float(np.linalg.norm(X[i]))
+                if norm > 1e-9:
+                    X[i] /= norm
+        return X
+
+    def fit(self, texts: list[str], aspects: list[str], polarities: list[str]) -> "TfidfLinearABSA":
+        X = self._vectorize(texts, aspects, fit_vocab=True)
+        y = np.array([_POL_TO_IDX.get(str(p).lower(), 1) for p in polarities], dtype=np.int64)
+        n, d = X.shape
+        k = len(POLARITY_CLASSES)
+
+        # Sınıf dengeleme ağırlıkları
+        counts = np.bincount(y, minlength=k).astype(np.float32)
+        cls_w = n / np.maximum(1.0, k * counts)
+        sample_w = cls_w[y] / float(np.mean(cls_w[y]))
+
+        rng = np.random.default_rng(self.seed)
+        W = rng.normal(0.0, 0.01, size=(d, k)).astype(np.float32)
+        b = np.zeros(k, dtype=np.float32)
+        mW = np.zeros_like(W)
+        vW = np.zeros_like(W)
+        mb = np.zeros_like(b)
+        vb = np.zeros_like(b)
+        beta1, beta2, eps = 0.9, 0.999, 1e-8
+        Y_oh = np.eye(k, dtype=np.float32)[y]
+        Y_pm = np.where(Y_oh > 0.5, 1.0, -1.0).astype(np.float32)
+
+        batch_size = min(128, max(32, n))
+        step = 0
+        for _ in range(self.epochs):
+            perm = rng.permutation(n)
+            for start in range(0, n, batch_size):
+                idx = perm[start: start + batch_size]
+                Xb = X[idx]
+                wb = sample_w[idx][:, None]
+                scores = Xb @ W + b
+                if self.loss == "softmax":
+                    shifted = scores - np.max(scores, axis=1, keepdims=True)
+                    ex = np.exp(shifted)
+                    probs = ex / np.sum(ex, axis=1, keepdims=True)
+                    grad_s = wb * (probs - Y_oh[idx]) / len(idx)
+                else:
+                    # L2-Hinge (squared hinge) OvR SVM kaybı
+                    margins = 1.0 - Y_pm[idx] * scores
+                    active = np.maximum(0.0, margins)
+                    grad_s = wb * (-2.0 * Y_pm[idx] * active) / len(idx)
+
+                gW = Xb.T @ grad_s + self.l2 * W
+                gb = np.sum(grad_s, axis=0)
+                step += 1
+                mW = beta1 * mW + (1.0 - beta1) * gW
+                vW = beta2 * vW + (1.0 - beta2) * (gW * gW)
+                mb = beta1 * mb + (1.0 - beta1) * gb
+                vb = beta2 * vb + (1.0 - beta2) * (gb * gb)
+                mW_h = mW / (1.0 - beta1 ** step)
+                vW_h = vW / (1.0 - beta2 ** step)
+                mb_h = mb / (1.0 - beta1 ** step)
+                vb_h = vb / (1.0 - beta2 ** step)
+                W -= self.lr * mW_h / (np.sqrt(vW_h) + eps)
+                b -= self.lr * mb_h / (np.sqrt(vb_h) + eps)
+
+        self.W_ = W
+        self.b_ = b
+        return self
+
+    def predict_proba_batch(self, texts: list[str], aspects: list[str]) -> np.ndarray:
+        if self.W_ is None or self.b_ is None:
+            raise RuntimeError("Model önce fit() ile eğitilmelidir.")
+        X = self._vectorize(texts, aspects, fit_vocab=False)
+        scores = X @ self.W_ + self.b_
+        shifted = scores - np.max(scores, axis=1, keepdims=True)
+        ex = np.exp(shifted)
+        return ex / np.sum(ex, axis=1, keepdims=True)
+
+    def predict_batch(self, texts: list[str], aspects: list[str]) -> list[str]:
+        probs = self.predict_proba_batch(texts, aspects)
+        return [POLARITY_CLASSES[int(i)] for i in np.argmax(probs, axis=1)]
+
+    def predict_aspect_polarity(self, text: str, aspect: str) -> tuple[str, float]:
+        probs = self.predict_proba_batch([text], [aspect])[0]
+        idx = int(np.argmax(probs))
+        # [0, 1] sürekli skor: 0.0*p_neg + 0.5*p_neu + 1.0*p_pos
+        score = float(0.5 * probs[1] + 1.0 * probs[2])
+        return POLARITY_CLASSES[idx], score
+
+    def analyze(self, text: str) -> ReviewAnalysis:
+        lex = self._lex_helper.analyze(text)
+        aspects: dict[str, AspectSentiment] = {}
+        scores = []
+        for asp in ASPECTS:
+            if lex.aspects[asp].mentioned:
+                pol, sc = self.predict_aspect_polarity(text, asp)
+                aspects[asp] = AspectSentiment(asp, sc, pol, True, abs(sc - 0.5) * 2.0)
+                scores.append(sc)
+            else:
+                aspects[asp] = AspectSentiment(asp, 0.5, "neutral", False, 0.0)
+        if scores:
+            overall = sum(scores) / len(scores)
+            overall_pol = _polarity_label(overall)
+        else:
+            overall_pol, overall = self.predict_aspect_polarity(text, "ortam_guvenlik")
+        return ReviewAnalysis(
+            text=str(text),
+            overall_score=overall,
+            overall_polarity=overall_pol,
+            aspects=aspects,
+            backend=self.name,
+        )
+
+
 class BERTurkABSA:
     """Hugging Face `transformers` tabanlı Türkçe BERTurk ABSA arka ucu.
 
@@ -252,7 +461,7 @@ class BERTurkABSA:
 
     DEFAULT_MODEL = "Sengil/ABSA-Turkish-bert-based-small"
 
-    def __init__(self, model_name: str | None = None, device: int = -1):
+    def __init__(self, model_name: str | None = None, device: int = -1, local_files_only: bool = False):
         try:
             from transformers import pipeline  # type: ignore
         except ImportError as exc:
@@ -261,7 +470,8 @@ class BERTurkABSA:
             ) from exc
         self.model_name = model_name or self.DEFAULT_MODEL
         self.name = f"berturk:{self.model_name}"
-        self._pipe = pipeline("text-classification", model=self.model_name, device=device, truncation=True)
+        kw = {"local_files_only": True} if local_files_only else {}
+        self._pipe = pipeline("text-classification", model=self.model_name, device=device, truncation=True, **kw)
         self._fallback = LexiconABSA()
 
     @staticmethod
@@ -316,7 +526,7 @@ def get_absa_analyzer(backend: str = "lexicon", model_name: str | None = None):
         return BERTurkABSA(model_name=model_name)
     if backend == "auto":
         try:
-            return BERTurkABSA(model_name=model_name)
+            return BERTurkABSA(model_name=model_name, local_files_only=True)
         except Exception:  # noqa: BLE001
             return LexiconABSA()
     raise ValueError(f"Geçersiz ABSA arka ucu: {backend!r}")

@@ -283,5 +283,92 @@ class FetchPOIScriptTests(unittest.TestCase):
         self.assertIn("out center;", q)
 
 
+class Issue31RealABSAAndStatsTests(unittest.TestCase):
+    def test_tfidf_linear_absa_learns_turkish_sentiment_and_analyzes(self):
+        from yolenerji.nlp_absa import TfidfLinearABSA
+
+        texts = [
+            "Tuvaletler tertemiz, kahvesi harika ve personel güler yüzlü.",
+            "Yemekler çok lezzetli, ortam ferah ve fiyatlar uygun.",
+            "Manzara muhteşem, yürüyüş alanı temiz ve sakin.",
+            "Tuvaletler çok kirli ve bakımsız, koku berbat.",
+            "Fiyatlar fahiş ve kazık, personel kaba ve ilgisiz.",
+            "Kahve soğuk ve bayat, servis çok yavaş, hiç beğenmedim.",
+            "Tesis otoyol kenarında yer alıyor, otopark mevcut.",
+            "Müze saat dokuzda açılıyor ve bilet gişesi girişte.",
+            "İçeride self servis düzeni ve masa sandalyeler var.",
+        ] * 4
+        aspects = ["temizlik", "yemek_kahve", "ortam_guvenlik", "temizlik", "fiyat", "yemek_kahve", "ortam_guvenlik", "servis", "servis"] * 4
+        labels = ["positive", "positive", "positive", "negative", "negative", "negative", "neutral", "neutral", "neutral"] * 4
+        for loss in ("softmax", "svm"):
+            clf = TfidfLinearABSA(loss=loss, max_features=300, epochs=40, lr=0.08, seed=7)
+            clf.fit(texts, aspects, labels)
+            pol_pos, sc_pos = clf.predict_aspect_polarity("Tuvaletler tertemiz ve kahvesi harika!", "temizlik")
+            pol_neg, sc_neg = clf.predict_aspect_polarity("Tuvaletler çok kirli, fiyatlar fahiş ve berbat!", "temizlik")
+            self.assertEqual(pol_pos, "positive")
+            self.assertEqual(pol_neg, "negative")
+            self.assertGreater(sc_pos, sc_neg + 0.3)
+            analysis = clf.analyze("Kahvesi harika ama tuvaletler kirli.")
+            self.assertEqual(analysis.backend, clf.name)
+
+    def test_stats_eval_mcnemar_wilcoxon_and_bootstrap(self):
+        from yolenerji.stats_eval import bootstrap_ci, mcnemar_test, wilcoxon_signed_rank
+
+        y = ["positive"] * 30
+        a = ["positive"] * 10 + ["negative"] * 20
+        b = ["positive"] * 28 + ["negative"] * 2
+        mc = mcnemar_test(y, a, b)
+        self.assertEqual(mc["n01"], 18)
+        self.assertEqual(mc["n10"], 0)
+        self.assertTrue(mc["significant_005"])
+        self.assertLess(mc["p_value"], 0.001)
+
+        wx = wilcoxon_signed_rank([10, 12, 14, 16, 18, 20, 22, 24], [5, 6, 7, 8, 9, 10, 11, 12])
+        self.assertTrue(wx["significant_005"])
+
+        lo, hi = bootstrap_ci(y, b, lambda yt, yp: sum(t == p for t, p in zip(yt, yp)) / len(yt), n_boot=100)
+        self.assertLessEqual(lo, hi)
+        self.assertGreater(lo, 0.7)
+
+    def test_rich_osm_metadata_roundtrip_and_4obj_break_search(self):
+        el = {
+            "type": "node",
+            "id": 999,
+            "lat": 40.72,
+            "lon": 31.46,
+            "tags": {
+                "name": "Bolu Highway Kafe",
+                "amenity": "cafe",
+                "wheelchair": "yes",
+                "internet_access": "wlan",
+                "outdoor_seating": "yes",
+                "cuisine": "coffee_shop",
+                "brand": "Starbucks",
+            },
+        }
+        p = normalize_osm_poi(el)
+        self.assertTrue(p.wheelchair)
+        self.assertTrue(p.wifi)
+        self.assertTrue(p.outdoor_seating)
+        self.assertEqual(p.brand, "Starbucks")
+        self.assertEqual(p.osm_tag_count, 7)
+
+        # 4-ölçütlü arama: biraz daha pahalı ve yavaş ama yüksek mola kaliteli durak budanmamalı!
+        v = PROFILES["kompakt"]
+        s_fast_bad = Station("S_FAST_BAD", "Düşük Kalite", 39.0, 31.0, "op", 150, True, frozenset({"CCS2"}), 10.0)
+        s_slow_good = Station("S_SLOW_GOOD", "Yüksek Kalite", 39.1, 31.0, "op", 150, True, frozenset({"CCS2"}), 10.5)
+        km = np.array([[0, 300, 150, 154], [300, 0, 150, 154], [150, 150, 0, 20], [154, 154, 20, 0]], dtype=float)
+        mins = np.array([[0, 200, 100, 104], [200, 0, 100, 104], [100, 100, 0, 15], [104, 104, 15, 0]], dtype=float)
+        net = Network((39.0, 30.0), (39.0, 33.0), [s_fast_bad, s_slow_good], km, mins)
+        b_scores = {"S_FAST_BAD": 0.25, "S_SLOW_GOOD": 0.95}
+        front_3d = search(net, v, 65.0, ConstantWaiting(5.0), Params(eps_min=0.0, eps_try=0.0, eps_soc=0.0))
+        front_4d = search(net, v, 65.0, ConstantWaiting(5.0), Params(eps_min=0.0, eps_try=0.0, eps_soc=0.0), break_scores=b_scores)
+        # 3D aramada S_SLOW_GOOD hem daha yavaş hem daha pahalı olduğu için elenir; 4D aramada korunur!
+        self.assertEqual(len(front_3d), 1)
+        self.assertGreaterEqual(len(front_4d), 2)
+        chosen = choose(front_4d, "comfort", vot_try_per_hour=300.0, break_scores=b_scores, net=net, break_value_try=450.0)
+        self.assertGreater(route_break_quality(chosen, net, b_scores), 0.90)
+
+
 if __name__ == "__main__":
     unittest.main()

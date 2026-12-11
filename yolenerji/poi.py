@@ -74,6 +74,12 @@ class POI:
     star_rating: float = 4.0
     reviews: tuple[str, ...] = ()
     source: str = "OpenStreetMap"
+    wheelchair: bool = False
+    wifi: bool = False
+    outdoor_seating: bool = False
+    cuisine: str = ""
+    brand: str = ""
+    osm_tag_count: int = 0
 
     def __post_init__(self):
         if self.category not in POI_CATEGORIES:
@@ -124,6 +130,11 @@ def normalize_osm_poi(element: dict) -> POI | None:
     opening = str(tags.get("opening_hours", "")).lower()
     open_24h = "24/7" in opening or cat == "dinlenme"
     prefix = "n" if element.get("type") == "node" else "w"
+    wc_val = str(tags.get("wheelchair", "")).lower()
+    wifi_val = str(tags.get("internet_access", "")).lower()
+    out_val = str(tags.get("outdoor_seating", "")).lower()
+    cuisine = str(tags.get("cuisine", "")).strip()
+    brand = str(tags.get("brand", "")).strip()
     return POI(
         poi_id=f"OSM-POI-{prefix}{element.get('id')}",
         name=name,
@@ -139,6 +150,12 @@ def normalize_osm_poi(element: dict) -> POI | None:
         star_rating=4.0,
         reviews=(),
         source="OpenStreetMap (Overpass API)",
+        wheelchair=wc_val in ("yes", "limited", "designated"),
+        wifi=wifi_val in ("yes", "wlan", "free", "customers"),
+        outdoor_seating=out_val in ("yes", "terrace", "garden"),
+        cuisine=cuisine,
+        brand=brand,
+        osm_tag_count=len(tags),
     )
 
 
@@ -163,6 +180,12 @@ def save_pois(pois: Iterable[POI], path: str | Path, meta: dict | None = None) -
                 "star_rating": x.star_rating,
                 "reviews": list(x.reviews),
                 "source": x.source,
+                "wheelchair": x.wheelchair,
+                "wifi": x.wifi,
+                "outdoor_seating": x.outdoor_seating,
+                "cuisine": x.cuisine,
+                "brand": x.brand,
+                "osm_tag_count": x.osm_tag_count,
             }
             for x in pois
         ],
@@ -191,6 +214,12 @@ def load_poi_file(path: str | Path) -> list[POI]:
                 star_rating=float(r.get("star_rating", 4.0)),
                 reviews=tuple(r.get("reviews") or ()),
                 source=str(r.get("source", "OpenStreetMap")),
+                wheelchair=bool(r.get("wheelchair", False)),
+                wifi=bool(r.get("wifi", False)),
+                outdoor_seating=bool(r.get("outdoor_seating", False)),
+                cuisine=str(r.get("cuisine", "")),
+                brand=str(r.get("brand", "")),
+                osm_tag_count=int(r.get("osm_tag_count", 0)),
             )
         )
     return out
