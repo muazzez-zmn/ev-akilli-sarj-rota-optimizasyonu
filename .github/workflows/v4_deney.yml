@@ -34,14 +34,18 @@ jobs:
         run: python scripts/eval_waiting_ml.py
       - name: Issue #11 — Veri Kalitesi Ablasyonu
         run: python scripts/eval_data_quality.py
-      - name: XAI What-If ve Türkçe NLU deneyleri
+      - name: XAI What-If, 3B Eğim, Dinamik 81-İl, Yük Testi ve Türkçe NLU deneyleri
         run: |
           python scripts/eval_xai_whatif.py
           python scripts/eval_nlu_assistant.py
+          python scripts/eval_3d_elevation.py
+          python scripts/eval_load_test.py
       - name: Özet tabloları Actions özetine yaz
         run: |
           {
             echo "## YolEnerji v4 Deney Sonuçları"
+            cat results/v4_statistical_summary.md
+            echo
             cat results/v4_absa_eval.md
             echo
             cat results/v4_recommender_eval.md
@@ -50,11 +54,15 @@ jobs:
             echo
             cat results/v4_waiting_ml.md
             echo
+            cat results/v4_3d_elevation_eval.md
+            echo
             cat results/v4_data_quality_ablation.md
             echo
             cat results/v4_whatif_xai.md
             echo
             cat results/v4_nlu_eval.md
+            echo
+            cat results/v4_load_test.md
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Sonuçları depoya kaydet
         run: |

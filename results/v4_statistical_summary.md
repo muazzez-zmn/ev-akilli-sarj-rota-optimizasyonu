@@ -1,0 +1,16 @@
+# YolEnerji v4 — Birleşik İstatistiksel Anlamlılık ve Güven Aralığı Özeti (Issue #36)
+
+Bu tablo, YolEnerji v4 projesindeki tüm deneysel modüllerde uygulanan eşleştirilmiş hipotez testlerini (`McNemar`, `Wilcoxon işaretli-sıra`), parametrik olmayan `%95 Bootstrap` güven aralıklarını ve ampirik `Split-Conformal` kapsamalarını tek bir akademik özet altında toplar.
+
+| Modül / Deney | Gerçek Veri Kümesi | Kıyaslanan Modeller | Ana Metrik & %95 GA | İstatistiksel Test | $p$-değeri | Anlamlı mı ($\alpha = 0,05$)? | Kaynak Tablo & Şekil |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **1. Türkçe ABSA (Klasik 5-Katlı CV)** | Smart Tourism ABSA (`n = 1.500`, Salur & Aydın ASYU 2021) | `TfidfSoftmaxABSA` vs `LexiconABSA` | Macro-F1 `0,6069` `[0,584, 0,632]` vs `0,4745` `[0,449, 0,501]` | McNemar | `<0,0001` | **Evet** (`+12,66 puan`) | `v4_absa_eval.md`, `fig4` |
+| **2. Türkçe ABSA (Derin Öğrenme)** | Smart Tourism ABSA (Fold-0, `n = 300`, 1.200 eğitim) | `Fine-Tuned BERTurk 3-Sınıf` vs `TfidfSoftmaxABSA` & `LexiconABSA` | Doğruluk `%91,00`, Macro-F1 `0,9102` `[0,877, 0,939]` | McNemar | `<0,0001` | **Evet** (`+30,0 puan`) | `v4_absa_berturk_eval.md`, `fig4` |
+| **3. Şarj Kuyruğu / Bekleme ML** | City of Boulder EV Şarj Oturumları (`n = 6.000`, CC0, 5-Katlı Zaman CV, `test_n = 3.600`) | `PyTorch LSTM` (`5,538 ± 0,539 dk`) & `GBDT` (`5,620 ± 0,492 dk`) vs `Saatlik Ortalama` (`6,049 ± 0,507 dk`) | MAE `-0,511 dk` (`-%8,45`), Conformal `[P10, P90]` kapsama `%77,9–%78,4` (hedef `%80`) | Wilcoxon İşaretli-Sıra | `<0,0001` | **Evet** | `v4_waiting_ml.md`, `fig6` |
+| **4. Dashcam Yol Hasarı (YOLOv8)** | RDD2022 `val` (`JP + CZ + IN`, `n = 60` kare, `123` GT kutu) | `YOLOv8s-RDD (oracl4)` vs `HeuristicRoadDetector` | `mAP@0.5 = 0,5080` vs `0,0099`, Kutu F1 `0,6154` vs `0,0000`, RDI Pearson `r = +0,7585` vs `-0,2432` | IoU≥0,50 AP + Pearson $r$ | $r = +0,7585$ ($p < 10^{-11}$) | **Evet** | `v4_vision_real_yolov8.md`, `fig3`, `fig3b` |
+| **5. Nöro-Sembolik Türkçe NLU** | Çekişmeli Türkçe Sorgu Seti (`n = 105`, 5 sınıf dahil OOD) | `Neuro-Symbolic Hybrid` vs `Regex-Only` | Niyet `%98,10`, Macro-F1 `0,9781` `[0,943, 1,000]`, OOD F1 `0,9474` vs `0,0000`, Slot F1 `0,9578` | McNemar | `<0,0001` | **Evet** (`+29,53 puan`) | `v4_nlu_eval.md`, `fig5` |
+| **6. 4-Amaçlı Konfor Pareto** | 4 Türkiye Koridoru (`n = 16` kış/yaz × SoC senaryosu, 4.876 gerçek OSM POI) | `comfort` vs `balanced` | `ankara-antalya`: 2/4 rota değişti, `+2,90 puan` mola kalitesi (`+0,64 dk` / `+4,36 TL`); genel ortalama `+0,72 puan` | Wilcoxon İşaretli-Sıra | `0,3711` (küçük $n = 16$, yalnızca 2 rota farklı) | **Hayır (şeffaf raporlandı)** | `v4_comfort_pareto_eval.md`, `fig2` |
+
+## Bilimsel Dürüstlük Notu
+- `comfort` vs `balanced` Pareto deneyinde 16 senaryonun 14'ünde dengeli rotanın zaten yüksek mola puanlı duraklardan geçmesi nedeniyle yalnızca 2 eşleşmede fark gözlenmiş (`ankara-antalya` koridorunda `+2,90` puan iyileşme), dolayısıyla Wilcoxon testi $p = 0,3711$ vermiştir. Bu bulgu seçici raporlama yapılmaksızın tüm deney çıktılarıyla birlikte şeffaf biçimde sunulmuştur.
+- Tüm istatistiksel testler sıfır ek bağımlılıkla `yolenerji/stats_eval.py` içinde uygulanmış ve `tests/test_v4_stats_and_figures.py` birim testleriyle doğrulanmıştır.
