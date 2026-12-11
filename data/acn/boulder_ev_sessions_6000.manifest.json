@@ -1,0 +1,14 @@
+{
+  "dataset": "boulder_ev_sessions_6000.csv",
+  "source": "City of Boulder Open Data — Electric Vehicle Charging Station Data (ArcGIS REST API)",
+  "url": "https://open-data.bouldercolorado.gov/maps/39288b03f8d54b39848a2df9f1c5fca2",
+  "fetched_at": "2026-12-11T08:54:45.933073+00:00",
+  "sessions": 6000,
+  "unique_stations": 38,
+  "date_min": "2023-09-13T13:44:00Z",
+  "date_max": "2023-11-30T23:27:00Z",
+  "mean_wait_min": 8.48,
+  "p90_wait_min": 20.66,
+  "sha256": "57c23bb6dd14c0a18e013e3f9a15be875a7525d237120d5cb1a600bd0486a713",
+  "license": "Public Domain / CC0 (City of Boulder Open Data)"
+}

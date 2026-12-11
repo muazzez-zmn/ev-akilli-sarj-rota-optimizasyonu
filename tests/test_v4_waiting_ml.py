@@ -78,6 +78,35 @@ class WaitingMLTests(unittest.TestCase):
         self.assertTrue(res["feasible"])
         self.assertGreaterEqual(res["chosen"]["wait_min"], 0.0)
 
+    def test_conformal_quantiles_feature_importance_and_robust_sampling(self):
+        from yolenerji.robust import monte_carlo
+        from yolenerji.waiting_ml import SequenceMLPWaiting, conformal_coverage, permutation_importance
+
+        boulder_csv = Path(__file__).resolve().parents[1] / "data" / "acn" / "boulder_ev_sessions_6000.csv"
+        df = load_acn_sessions(boulder_csv) if boulder_csv.exists() else generate_acn_like_sessions(n_samples=800, seed=5)
+        sub = df.iloc[:900].reset_index(drop=True)
+        tr, cal, te = sub.iloc[:600], sub.iloc[600:750], sub.iloc[750:]
+
+        model = SequenceMLPWaiting(hidden1=24, hidden2=12, epochs=35, seed=7).fit(tr).calibrate_conformal(cal, alpha=0.20)
+        self.assertTrue(model.is_calibrated)
+        q10, q50, q90 = model.predict_quantiles(te)
+        self.assertTrue((q10 <= q50 + 1e-6).all())
+        self.assertTrue((q50 <= q90 + 1e-6).all())
+        cov = conformal_coverage(te["wait_min"].to_numpy(), q10, q90)
+        self.assertGreater(cov["coverage_pct"], 55.0)
+
+        fi = permutation_importance(model, te, n_repeats=3, seed=7)
+        self.assertGreaterEqual(len(fi), 3)
+        self.assertIn("mae_increase_min", fi[0])
+
+        # Robust Monte Carlo kalibre artık örneklemesini sorunsuz kullanmalı
+        net = synthetic_corridor(400, 8, seed=2)
+        res = plan_trip(net, PROFILES["orta"], 60.0, model, Params(depart_hour=14.0),
+                        with_baselines=False, include_recommendations=False, mc_n=10)
+        mc = monte_carlo(net, PROFILES["orta"], 60.0, res["chosen"]["plan"], model, Params(depart_hour=14.0), n=25, p_fail=0.1, wait_cv=1.0, seed=1)
+        self.assertGreater(mc["success"], 0.0)
+        self.assertGreater(mc["p95_min"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

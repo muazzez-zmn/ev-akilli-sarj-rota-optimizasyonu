@@ -150,7 +150,57 @@ def _station_row(station, hour: float, is_weekend: int = 0) -> np.ndarray:
     return extract_features(([hour], [is_weekend], [1 if station.dc else 0], [station.power_kw], [max(1, sockets)]))
 
 
-class HourlyMeanWaiting:
+class _ConformalWaitingMixin:
+    """Split-Conformal tahmin aralığı (P10/P50/P90) ve kalibre belirsizlik örneklemesi (Issue #32)."""
+
+    _q_low: float = 0.0
+    _q_high: float = 0.0
+    _residuals: np.ndarray | None = None
+
+    @property
+    def is_calibrated(self) -> bool:
+        return self._residuals is not None and len(self._residuals) > 0
+
+    def calibrate_conformal(self, cal_df: pd.DataFrame, alpha: float = 0.20):
+        """Ayrılmış zaman-sıralı kalibrasyon kümesiyle [P10, P90] (varsayılan %80 kapsama) artık dağılımını öğrenir."""
+        y_cal = cal_df["wait_min"].to_numpy(dtype=float)
+        y_hat = self.predict(cal_df)
+        resid = y_cal - y_hat
+        self._residuals = resid
+        self._q_low = float(np.quantile(resid, alpha / 2.0))
+        self._q_high = float(np.quantile(resid, 1.0 - alpha / 2.0))
+        return self
+
+    def predict_quantiles(self, df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Dönüş: `(q10, q50, q90)` kırpılmış [0, 90] dk dizileri."""
+        med = self.predict(df)
+        if not self.is_calibrated:
+            return np.clip(med * 0.7, 0.0, 90.0), med, np.clip(med * 1.35 + 2.0, 0.0, 90.0)
+        q10 = np.clip(med + self._q_low, 0.0, 90.0)
+        q90 = np.clip(med + self._q_high, 0.0, 90.0)
+        return q10, med, q90
+
+    def quantiles(self, station, hour: float) -> tuple[float, float, float]:
+        """Tek bir istasyon ve saat için `(q10, q50, q90)` bekleme süresi tahmini (dk)."""
+        med = float(self.minutes(station, hour))
+        if not self.is_calibrated:
+            return round(max(0.0, med * 0.7), 2), round(med, 2), round(min(90.0, med * 1.35 + 2.0), 2)
+        return (
+            round(float(np.clip(med + self._q_low, 0.0, 90.0)), 2),
+            round(med, 2),
+            round(float(np.clip(med + self._q_high, 0.0, 90.0)), 2),
+        )
+
+    def sample_minutes(self, station, hour: float, rng: np.random.Generator) -> float:
+        """Monte Carlo simülasyonu için kalibre edilmiş artık dağılımından bekleme süresi örnekler."""
+        med = float(self.minutes(station, hour))
+        if not self.is_calibrated:
+            return med
+        r = float(self._residuals[int(rng.integers(0, len(self._residuals)))])
+        return float(np.clip(med + r, 0.0, 90.0))
+
+
+class HourlyMeanWaiting(_ConformalWaitingMixin):
     """Saatlik ortalama bekleme tablosu (baz çizgi)."""
 
     name = "Saatlik Ortalama (Baz Çizgi)"
@@ -178,7 +228,7 @@ class HourlyMeanWaiting:
         return float(max(0.0, self.hourly_[lo] * (1.0 - frac) + self.hourly_[(lo + 1) % 24] * frac))
 
 
-class RidgeFourierWaiting:
+class RidgeFourierWaiting(_ConformalWaitingMixin):
     """Fourier döngüsel saat + istasyon öznitelikli L2 Ridge regresyon modeli."""
 
     name = "Fourier Ridge Regresyon"
@@ -281,7 +331,7 @@ class _RegTree:
         return self._pred_node(self.root, x)
 
 
-class GBDTWaitingModel:
+class GBDTWaitingModel(_ConformalWaitingMixin):
     """Gradient Boosted Decision Trees bekleme kestirim modeli (saf NumPy; `waiting.py` uyumlu)."""
 
     name = "Gradient Boosting (GBDT)"
@@ -339,7 +389,49 @@ def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     return {"mae_min": round(mae, 3), "rmse_min": round(rmse, 3), "r2": round(r2, 4), "p90_err_min": round(p90, 3)}
 
 
-class SequenceMLPWaiting:
+def conformal_coverage(y_true: np.ndarray, q_low: np.ndarray, q_high: np.ndarray) -> dict:
+    """Tahmin aralığının deneysel kapsama oranını (empirical coverage) ve ortalama genişliğini hesaplar."""
+    yt = np.asarray(y_true, dtype=float)
+    ql = np.asarray(q_low, dtype=float)
+    qh = np.asarray(q_high, dtype=float)
+    cov = float(np.mean((yt >= ql - 1e-9) & (yt <= qh + 1e-9)))
+    width = float(np.mean(np.maximum(0.0, qh - ql)))
+    return {"coverage_pct": round(100.0 * cov, 1), "avg_width_min": round(width, 2)}
+
+
+def permutation_importance(model, df: pd.DataFrame, n_repeats: int = 5, seed: int = 42) -> list[dict]:
+    """Her girdi özniteliği karıştırıldığında test MAE artışını ölçer (model-agnostik özellik önemi)."""
+    rng = np.random.default_rng(seed)
+    y_true = df["wait_min"].to_numpy(dtype=float)
+    base_mae = float(np.mean(np.abs(y_true - model.predict(df))))
+    labels = {
+        "hour": "Günün Saati (Fourier + Gecikme)",
+        "is_weekend": "Hafta İçi / Hafta Sonu",
+        "sockets": "İstasyon Soket Kapasitesi",
+        "power_kw": "İstasyon Gücü (kW)",
+        "dc": "DC / AC Türü",
+    }
+    rows = []
+    for col, label in labels.items():
+        if col not in df.columns:
+            continue
+        deltas = []
+        for _ in range(n_repeats):
+            perm_df = df.copy()
+            perm_df[col] = rng.permutation(perm_df[col].to_numpy())
+            mae_p = float(np.mean(np.abs(y_true - model.predict(perm_df))))
+            deltas.append(mae_p - base_mae)
+        rows.append({
+            "feature": col,
+            "label": label,
+            "mae_increase_min": round(float(np.mean(deltas)), 4),
+            "std_min": round(float(np.std(deltas)), 4),
+        })
+    rows.sort(key=lambda r: r["mae_increase_min"], reverse=True)
+    return rows
+
+
+class SequenceMLPWaiting(_ConformalWaitingMixin):
     """Kayan zaman pencereli (lag-3 saat) yapay sinir ağı bekleme kestiricisi (saf NumPy, Adam).
 
     Issue #9 kapsamındaki zaman serisi sinir ağı (LSTM/MLP) kolu:
@@ -464,12 +556,12 @@ class SequenceMLPWaiting:
         return self._cache[key]
 
 
-class PyTorchLSTMWaiting:
-    """Opsiyonel gerçek PyTorch LSTM bekleme modeli (`torch` kuruluysa kullanılabilir)."""
+class PyTorchLSTMWaiting(_ConformalWaitingMixin):
+    """Gerçek PyTorch LSTM zaman serisi bekleme kestiricisi (4-saat kayan pencere + saatlik talep gecikmesi)."""
 
     name = "PyTorch LSTM (4-Saat Pencere)"
 
-    def __init__(self, hidden_size: int = 24, epochs: int = 25, lr: float = 0.01, is_weekend: int = 0):
+    def __init__(self, hidden_size: int = 32, epochs: int = 30, lr: float = 0.008, batch_size: int = 128, is_weekend: int = 0):
         try:
             import torch  # type: ignore  # noqa: F401
         except ImportError as exc:
@@ -479,7 +571,9 @@ class PyTorchLSTMWaiting:
         self.hidden_size = int(hidden_size)
         self.epochs = int(epochs)
         self.lr = float(lr)
+        self.batch_size = int(batch_size)
         self.is_weekend = int(is_weekend)
+        self._hourly = HourlyMeanWaiting()
         self._net = None
         self._mu = None
         self._sd = None
@@ -495,14 +589,18 @@ class PyTorchLSTMWaiting:
             h, we, dc, pw, sk = (np.asarray(x, dtype=float) for x in df_or_arrays)
         steps = []
         for delta in (3.0, 2.0, 1.0, 0.0):
-            steps.append(extract_features((h - delta, we, dc, pw, sk)))
-        return np.stack(steps, axis=1)  # (N, 4, 12)
+            base = extract_features((h - delta, we, dc, pw, sk))
+            bins = np.floor((h - delta) % 24.0).astype(int)
+            lag_val = (self._hourly.hourly_[bins] / 30.0)[:, None]
+            steps.append(np.hstack([base, lag_val]))
+        return np.stack(steps, axis=1)  # (N, 4, 13)
 
     def fit(self, df: pd.DataFrame):
         import torch  # type: ignore
         import torch.nn as nn  # type: ignore
 
         torch.manual_seed(42)
+        self._hourly.fit(df)
         seq = self._make_seq(df)
         self._mu = seq.mean(axis=(0, 1), keepdims=True)
         self._sd = np.where(seq.std(axis=(0, 1), keepdims=True) > 1e-6, seq.std(axis=(0, 1), keepdims=True), 1.0)
@@ -513,21 +611,26 @@ class PyTorchLSTMWaiting:
             def __init__(self, in_dim, hid):
                 super().__init__()
                 self.lstm = nn.LSTM(in_dim, hid, batch_first=True)
-                self.head = nn.Linear(hid, 1)
+                self.head = nn.Sequential(nn.ReLU(), nn.Linear(hid, 1))
 
             def forward(self, t):
                 out, _ = self.lstm(t)
                 return self.head(out[:, -1, :])
 
         self._net = _Model(seq.shape[2], self.hidden_size)
-        opt = torch.optim.Adam(self._net.parameters(), lr=self.lr)
+        opt = torch.optim.Adam(self._net.parameters(), lr=self.lr, weight_decay=1e-4)
         loss_fn = nn.MSELoss()
+        n = len(x)
         self._net.train()
         for _ in range(self.epochs):
-            opt.zero_grad()
-            loss = loss_fn(self._net(x), y)
-            loss.backward()
-            opt.step()
+            perm = torch.randperm(n)
+            for start in range(0, n, self.batch_size):
+                idx = perm[start: start + self.batch_size]
+                opt.zero_grad()
+                loss = loss_fn(self._net(x[idx]), y[idx])
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self._net.parameters(), 2.0)
+                opt.step()
         self._net.eval()
         return self
 
