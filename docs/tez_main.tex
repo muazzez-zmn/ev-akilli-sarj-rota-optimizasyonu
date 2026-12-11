@@ -1,0 +1,139 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[turkish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\title{\textbf{YolEnerji v4: Elektrikli Araç Yolculukları İçin Çok Modlu, Kapalı-Döngü Akıllı Asistan Platformu}\\
+\large 3B Fizik Tabanlı Pareto Rota Optimizasyonu, Fine-Tuned BERTurk ABSA Mola Öneri Sistemi, PyTorch LSTM + Split-Conformal Bekleme Kestirimi, YOLOv8s-RDD Yol Algılama ve Nöro-Sembolik Türkçe NLU}
+\author{Bilgisayar Mühendisliği Bitirme Çalışması}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Bu bitirme çalışmasında, Türkiye şehirlerarası elektrikli araç (EV) yolculukları için çok modlu ve kapalı-döngü bir karar destek platformu (\textbf{YolEnerji v4}) tasarlanmış ve gerçek açık veri kümeleri üzerinde istatistiksel anlamlılık testleriyle doğrulanmıştır. Platform; 3B kümülatif tırmanış/rejenerasyon fiziğine sahip 4-amaçlı Pareto rota optimizasyonunu (9 gerçek Türkiye EV modeli + 81 il dinamik yönlendirme), 1.500 gerçek Smart Tourism yorumu ve 4.876 Overpass OSM POI üzerinde çalışan Fine-Tuned 3-Sınıf BERTurk ABSA mola öneri motorunu (\%91,00 doğruluk, Macro-F1 = 0,9102, McNemar $p < 0{,}0001$), 6.000 gerçek City of Boulder (CC0) EV şarj oturumu üzerinde 5-katlı zaman-sıralı çapraz doğrulama ile eğitilen PyTorch LSTM + Split-Conformal bekleme kestirimini (MAE = 5,538 dk, Wilcoxon $p < 0{,}0001$, ampirik kapsama \%77,9--\%78,4), 60 gerçek RDD2022 doğrulama karesinde test edilen YOLOv8s-RDD yol hasarı algılayıcısını ($\text{mAP@0.5}=0{,}5080$, $\text{RDI } r = +0{,}7585$) ve 105 çekişmeli sorguda \%98,10 niyet doğruluğu (OOD F1 = 0,9474) elde eden Nöro-Sembolik Türkçe NLU asistanını SQLite kitle kaynaklı hasar döngüsü, OpenAPI/Swagger, Docker ve 109 otomatik CI testiyle tek çatı altında birleştirmektedir.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter{Giriş}
+Elektrikli araçların şehirlerarası ulaşımda yaygınlaşmasıyla birlikte rota planlama problemi, klasik en kısa yol aramasından çıkmış; 3B fiziksel enerji tüketimi~\cite{aaa2019ev,baum2019evrouting}, batarya C-oranı yıpranması~\cite{wang2011cycle,pelletier2017battery,bnef2025battery}, yaşam döngüsü şebeke karbonu~\cite{ipcc2014annex3,epias2026}, istasyon arıza ve kuyruk belirsizliği~\cite{rempel2022reliability,lee2019acn,boulder2024ev}, zorunlu şarj molalarının kalitesi~\cite{salur2021asyu,schweter2020berturk,burke2002hybrid} ve yol yüzeyi hasarı algılamanın~\cite{arya2022rdd2022,jocher2023yolov8,ttvs2024} eşzamanlı yönetilmesini gerektiren çok disiplinli bir mühendislik problemine dönüşmüştür.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{../figures/fig1_system_architecture.png}
+  \caption{YolEnerji v4: Dört katmanlı kapalı-döngü çok modlu sistem mimarisi.}
+  \label{fig:arch}
+\end{figure}
+
+\chapter{Yöntem ve Matematiksel Modeller}
+\section{3B Segment Fiziksel Enerji ve Yol Hasarı Köprüsü}
+Her yol kenarı $(u \to v)$ için yuvarlanma direnci $c_{rr,\text{eff}}$ ve etkin seyir hızı $v_{\text{eff}}$, YOLOv8s-RDD algılayıcısından~\cite{oracl4rdd2023} gelen Yol Hasar İndeksi ($RDI \in [0,1]$) ve hız levhası ($v_{\text{levha}}$) ile güncellenir:
+\begin{equation}
+  c_{rr,\text{eff}} = c_{rr}\bigl(1 + 0{,}22\, RDI \cdot s\bigr), \qquad
+  v_{\text{aff}} = \min\!\bigl(v_{\text{OSRM}}(1 - 0{,}35\, RDI),\; v_{\text{levha}}\bigr).
+\end{equation}
+Kümülatif tırmanış ($H_+ \ge 0$) ve iniş ($H_- \ge 0$) terimleri rejenerasyon verimi ($\eta_{\text{regen}} = 0{,}60$) ile modellenir:
+\begin{equation}
+  E_{\text{3B}}(u,v) = k\frac{(mgc_{rr,\text{eff}} + \tfrac{1}{2}\rho C_d A v_{\text{eff}}^2)d}{\eta_s}f_T(T)
+  + \frac{mgH_+}{\eta_s} - \eta_{\text{regen}}mgH_- + P_{\text{HVAC}}(T)\,t_{\text{eff}}.
+\end{equation}
+
+\section{4-Amaçlı Pareto Arama, BERTurk ABSA, LSTM + Conformal ve Nöro-Sembolik NLU}
+Etiket-ayarlamalı çok ölçütlü arama~\cite{martins1984multicriteria}, süre, maliyet (şarj + yıpranma), $\text{CO}_2$ ve mola kalitesi ($Q_{\text{mola}}$) amaçlarını birlikte eniyiler. Zaman serisi bekleme kestiriminde GBDT~\cite{friedman2001gbm} ve PyTorch LSTM~\cite{hochreiter1997lstm} üzerine Split-Conformal~\cite{romano2019conformal} kalibrasyon uygulanmıştır. Kararların kullanıcıya açıklanması 5 karşı-olgu (What-If) senaryosuyla~\cite{wachter2017counterfactual} sağlanır. İstatistiksel sınamalarda McNemar~\cite{mcnemar1947note}, Wilcoxon işaretli-sıra~\cite{wilcoxon1945individual} ve Bootstrap \%95 güven aralığı~\cite{efron1979bootstrap} kullanılmıştır.
+
+\chapter{Deneysel Bulgular}
+
+\begin{table}[H]
+  \centering
+  \caption{YolEnerji v4 Gerçek Veri Kümeleri Üzerinde Birleşik Deney ve İstatistiksel Anlamlılık Özeti.}
+  \label{tab:summary}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    \textbf{Modül} & \textbf{Gerçek Veri Kümesi} & \textbf{En İyi Model} & \textbf{Ana Sonuç \& Test} \\
+    \midrule
+    Türkçe ABSA & Smart Tourism ($n=1500$) & Fine-Tuned BERTurk 3-Sınıf & \%91,00 / F1 0,9102 ($p<0{,}0001$) \\
+    Mola Öneri & 4.876 OSM POI~\cite{osm2026} & Hibrit (ABSA+Süre+Saat) & NDCG@3 = 0,965, P@1 = 0,925 \\
+    Yol Hasarı & RDD2022 val ($n=60$, 123 kutu) & YOLOv8s-RDD (oracl4) & mAP@0.5 = 0,5080, $r=+0{,}7585$ \\
+    Bekleme ML & Boulder EV ($n=6000$, CC0) & PyTorch LSTM + Conformal & MAE = 5,538 dk ($p<0{,}0001$) \\
+    Türkçe NLU & Çekişmeli Sorgu ($n=105$) & Neuro-Symbolic Hybrid & \%98,10 / OOD 0,9474 ($p<0{,}0001$) \\
+    3B Eğim & 4 Koridor DEM (Togg V2) & Kümülatif Tırmanış/İniş & Bursa--Ankara +3,18 kWh (+\%3,32) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig2_pareto_front_tradeoffs.png}
+  \caption{Ankara--Antalya ve İstanbul--Ankara koridorlarında 4-amaçlı Pareto cephesi.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig3_yolo_real_detections.png}
+  \caption{Gerçek RDD2022 dashcam kareleri üzerinde YOLOv8s-RDD yol hasarı tespitleri.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig3b_yolo_benchmark_and_cm.png}
+  \caption{RDD2022 4-model kıyaslaması ve YOLOv8s-RDD $5\times 5$ karışıklık matrisi.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig4_absa_comparison_and_ci.png}
+  \caption{Smart Tourism derleminde Türkçe ABSA modelleri, \%95 Bootstrap GA ve sınıf bazlı F1.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig5_recommender_and_nlu_ablation.png}
+  \caption{Mola öneri motoru strateji kıyaslaması ve 105-sorguluk Türkçe NLU 3-yönlü ablasyonu.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig6_waiting_ml_boulder_conformal.png}
+  \caption{6.000 Boulder EV oturumunda 5-katlı zaman CV, özellik önemi ve Split-Conformal [P10, P90] bandı.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig7_vision_energy_and_3d_grade.png}
+  \caption{Dashcam RDI/hız levhası fiziksel etkisi ve 3B kümülatif tırmanış gizli enerji farkı.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{../figures/fig8_xai_whatif_tornado.png}
+  \caption{Karşı-Olgu (What-If) XAI Tornado duyarlılık analizi.}
+\end{figure}
+
+\chapter{Sonuç ve Gelecek Çalışmalar}
+YolEnerji v4, 10/10 SHA-256 veri manifesti, 9 adet 300 DPI akademik şekil, SQLite kitle kaynaklı hasar deposu, OpenAPI/Swagger, Docker paketlemesi ve 109 otomatik CI testi ile uçtan uca doğrulanmıştır. Gelecek çalışmalarda Türkiye CPO'larından OCPI canlı meşguliyet akışı ve yerli otoyol dashcam alan uyarlaması hedeflenmektedir.
+
+\bibliographystyle{IEEEtran}
+\bibliography{kaynakca}
+
+\end{document}

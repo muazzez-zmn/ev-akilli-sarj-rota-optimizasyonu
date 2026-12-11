@@ -93,6 +93,15 @@ class ThesisFiguresIntegrityTests(unittest.TestCase):
         self.assertIn("Wilcoxon", text)
         self.assertIn("91,00", text)
 
+    def test_thesis_consistency_audit_reports_zero_contradictions(self):
+        from scripts.check_thesis_consistency import run_consistency_audit
+
+        report = run_consistency_audit()
+        self.assertTrue(report["ok"], f"Tez tutarsızlıkları: {report['errors']}")
+        self.assertEqual(report["errors"], [])
+        self.assertGreaterEqual(report["bib_entries"], 24)
+        self.assertEqual(report["figures"], 9)
+
 
 if __name__ == "__main__":
     unittest.main()
