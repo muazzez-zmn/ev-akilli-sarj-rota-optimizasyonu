@@ -336,17 +336,18 @@ def synthetic_pois_for_station(station) -> list[POI]:
     if (not is_fuel) or seed % 2 == 0:
         chosen_idx.append(3)
 
-    # İstasyonlar arasında anlamlı mola kalitesi farkı oluşması için bazıları zayıf yorumlu
-    weak_station = (seed % 5 == 0) and not is_mall
+    # İstasyonlar arasında gerçekçi mola kalitesi farkı (AVM/Outlet vs küçük yol kenarı istasyon)
+    weak_station = (seed % 3 == 0) and not is_mall
     pois = []
     short_label = station.name.split()[0][:18]
     for rank, idx in enumerate(chosen_idx):
         tpl = _TEMPLATES[idx]
         reviews = tpl["reviews"]
         rating = tpl["star_rating"]
-        if weak_station and rank in (0, 2):
-            reviews = _WEAK_REVIEW_SET
-            rating = 2.4
+        if weak_station:
+            if rank in (0, 1, 2):
+                reviews = _WEAK_REVIEW_SET
+                rating = 2.4
         elif is_mall and tpl["category"] in ("alisveris", "kahve"):
             rating = min(4.9, rating + 0.3)
         pois.append(
