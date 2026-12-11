@@ -22,7 +22,7 @@ from .evaluate import energy_adjusted_cost, plan_cheapest, plan_shortest_greedy,
 from .network import ORIGIN
 from .nlp_absa import get_absa_analyzer
 from .recommender import BREAK_PROFILES, recommend_for_stop, route_break_quality, station_break_scores
-from .road_risk import RoadConditions, apply_road_conditions, corridor_risk_markers
+from .road_risk import RoadConditions, RoadSegmentRisk, apply_road_conditions, corridor_risk_markers
 from .robust import monte_carlo
 from .search import Params, choose, legs, search_relaxed as search, summarize
 from .wear import WearModel
@@ -138,7 +138,7 @@ def _stop_recommendations(label, net, depart_hour, poi_map, profile, analyzer, c
 def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True,
               vehicle_key=None, temp_c=T_REF_C, physics=True, carbon_price=0.0, p_fail=0.15, mc_n=200,
               break_profile="dengeli", absa_backend="lexicon", include_recommendations=True, break_value_try=450.0,
-              road_rdi=0.0, speed_limit_kmh=None, road_affected_share=0.50):
+              road_rdi=0.0, speed_limit_kmh=None, road_affected_share=0.50, road_segments=()):
     """Dönüş sözlüğü: pareto, chosen (özet + güvenilirlik + mola kalitesi), stops, stop_recommendations, road_markers, path, baselines, world.
 
     how: 'balanced' | 'fastest' | 'cheapest' | 'greenest' | 'robust' | 'comfort' (mola kalitesi odaklı).
@@ -146,7 +146,24 @@ def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="bala
     """
     how = how if how in MODES else "balanced"
     break_profile = break_profile if break_profile in BREAK_PROFILES else "dengeli"
-    rc = RoadConditions(rdi=float(road_rdi), speed_limit_kmh=speed_limit_kmh, affected_share=float(road_affected_share))
+    parsed_segs = tuple(
+        s if isinstance(s, RoadSegmentRisk) else RoadSegmentRisk(
+            start_km=float(s["start_km"]),
+            end_km=float(s["end_km"]),
+            rdi=float(s.get("rdi", 0.0)),
+            speed_limit_kmh=None if s.get("speed_limit_kmh") in (None, "", 0) else float(s["speed_limit_kmh"]),
+            lat=None if s.get("lat") is None else float(s["lat"]),
+            lon=None if s.get("lon") is None else float(s["lon"]),
+            label=str(s.get("label", "")),
+        )
+        for s in (road_segments or ())
+    )
+    rc = RoadConditions(
+        rdi=float(road_rdi),
+        speed_limit_kmh=speed_limit_kmh,
+        affected_share=float(road_affected_share),
+        segments=parsed_segs,
+    )
     active_net = apply_road_conditions(net, rc) if not rc.is_neutral else net
     world = build_world(active_net, vehicle, vehicle_key, temp_c, physics, road_conditions=rc if not rc.is_neutral else None)
     p = replace(params, co2_objective=(how != "comfort"), backup=(how == "robust"), eps_break=0.08,

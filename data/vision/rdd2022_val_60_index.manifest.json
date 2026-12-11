@@ -1,0 +1,30 @@
+{
+  "dataset": "rdd2022_val_60_index.csv",
+  "source": "RDD2022 Road Damage Dataset (Arya et al., 2022) via ashmeera/rdd2022-yolo",
+  "url": "https://huggingface.co/datasets/ashmeera/rdd2022-yolo",
+  "fetched_at": "2026-12-11T11:32:36.321133+00:00",
+  "images_evaluated": 60,
+  "ground_truth_boxes": 123,
+  "countries": [
+    "Japan",
+    "Czech",
+    "India"
+  ],
+  "models_evaluated": [
+    "HeuristicRoadDetector (Doku/Kontrast Baz)",
+    "YOLOv8s (dronefreak/rdd2022-yolov8s)",
+    "YOLOv8m (dronefreak/rdd2022-yolov8m)",
+    "YOLOv8s-RDD (oracl4/RoadDamageDetection)"
+  ],
+  "showcase_figures": [
+    "yolo_real_1.png",
+    "yolo_real_2.png",
+    "yolo_real_3.png",
+    "yolo_real_4.png",
+    "yolo_real_5.png",
+    "yolo_real_6.png",
+    "fig3_yolo_real_detections.png"
+  ],
+  "sha256": "0bf5f97bfe35d6d89e51d8c5e5f81fbb516d73540d8dbefde8ceb0c150639a4d",
+  "license": "RDD2022 Academic Research Dataset (CC BY 4.0 / Arya et al., 2022)"
+}

@@ -250,6 +250,65 @@ class MultimodalAPITests(unittest.TestCase):
         self.assertEqual(d["world"]["waiting_model"], "ml_gbdt")
         self.assertGreaterEqual(d["chosen"]["wait_min"], 0.0)
 
+    def test_gps_segment_risk_and_batch_detection_endpoint(self):
+        import base64
+        from PIL import Image
+        from yolenerji.network import synthetic_corridor
+        from yolenerji.road_risk import RoadConditions, RoadSegmentRisk, apply_road_conditions, corridor_risk_markers
+        from yolenerji.energy import BODIES, EnergyModel
+        from yolenerji.vehicle import PROFILES
+
+        # 1) GPS / km-segment bazlı risk yalnızca örtüşen kenarları etkilemeli, temiz kesimleri değiştirmemeli
+        net = synthetic_corridor(400, 6, seed=5)
+        seg = RoadSegmentRisk(start_km=150.0, end_km=220.0, rdi=0.75, speed_limit_kmh=70.0, lat=40.72, lon=31.46, label="Bolu Geçidi")
+        rc = RoadConditions(segments=(seg,))
+        crr_mat = rc.crr_multiplier_matrix(net)
+        self.assertEqual(crr_mat.shape, (net.n, net.n))
+        # İlk kısa kenar (0..~60 km) [150, 220] ile örtüşmediğinden crr_mult == 1.0 olmalı
+        early_st = min(range(2, net.n), key=lambda i: net.km[0, i])
+        self.assertAlmostEqual(float(crr_mat[0, early_st]), 1.0, places=6)
+        # Direkt kenar (0..400 km) örtüştüğünden crr_mult > 1.0 ve süre artmış olmalı
+        self.assertGreater(float(crr_mat[0, 1]), 1.0)
+        mod_net = apply_road_conditions(net, rc)
+        self.assertGreater(float(mod_net.minutes[0, 1]), float(net.minutes[0, 1]))
+        markers = corridor_risk_markers(net, rc)
+        self.assertEqual(len(markers), 1)
+        self.assertAlmostEqual(markers[0]["lat"], 40.72, places=2)
+        self.assertIn("150–220 km", markers[0]["label"])
+
+        # 2) Çoklu kare (batch) API testi
+        imgs_b64 = []
+        for tone in (120, 80):
+            im = Image.new("RGB", (120, 80), (tone, tone, tone))
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            imgs_b64.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+        r = self.client.post("/api/detect-road-batch", json={
+            "frames_base64": imgs_b64,
+            "start_km": 140,
+            "end_km": 185,
+            "lat": 40.72,
+            "lon": 31.46,
+            "label": "Bolu Dağı",
+        })
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(d["frame_count"], 2)
+        self.assertEqual(d["segment"]["start_km"], 140.0)
+        self.assertEqual(d["segment"]["end_km"], 185.0)
+
+        # 3) /api/plan segment bazlı road_segments parametresini kabul etmeli
+        r_plan = self.client.post("/api/plan", json={
+            "scenario": "istanbul-ankara",
+            "vehicle": "orta",
+            "soc": 80,
+            "departure_hour": 10.0,
+            "month": 7,
+            "road_segments": [d["segment"]],
+        })
+        self.assertEqual(r_plan.status_code, 200)
+        self.assertTrue(r_plan.get_json()["feasible"])
+
 
 if __name__ == "__main__":
     unittest.main()
