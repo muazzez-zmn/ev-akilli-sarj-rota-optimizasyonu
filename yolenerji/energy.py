@@ -98,10 +98,10 @@ class EnergyModel:
         with np.errstate(divide="ignore", invalid="ignore"):
             v = np.where(minutes > 0, km / (minutes / 60.0), self.v_ref)
         v = np.clip(v, 20.0, 140.0)
-        crr_mult = self.road_conditions.crr_multiplier() if self.road_conditions is not None else 1.0
+        crr_mult = self.road_conditions.crr_multiplier_matrix(self.net) if self.road_conditions is not None else 1.0
         eff_minutes = minutes
         if self.road_conditions is not None and not self.road_conditions.is_neutral and "road_conditions" not in self.net.meta:
-            v = self.road_conditions.effective_speed_kmh(v)
+            v = self.road_conditions.effective_speed_matrix(self.net, v)
             with np.errstate(divide="ignore", invalid="ignore"):
                 eff_minutes = np.where((km > 0) & (minutes > 0), km / v * 60.0, minutes)
         e = self.k * self._flat_kwh_per_km(v, crr_mult=crr_mult) * km * temperature_factor(self.temp_c)

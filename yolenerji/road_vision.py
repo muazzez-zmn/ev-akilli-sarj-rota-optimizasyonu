@@ -21,6 +21,7 @@ import base64
 from dataclasses import dataclass
 import io
 import math
+from pathlib import Path
 import re
 from typing import Any
 
@@ -250,6 +251,32 @@ def _render_scene_image(scene_cfg: dict[str, Any], width: int = 640, height: int
     return img
 
 
+def _load_unicode_font(size: int = 14):
+    """Türkçe karakterleri (Ç, ğ, ı, ş, ö, ü) destekleyen TrueType yazı tipi yükler."""
+    try:
+        from PIL import ImageFont  # type: ignore
+    except ImportError:
+        return None
+    candidates = [
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    try:
+        import matplotlib  # type: ignore
+        candidates.insert(0, str(Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans-Bold.ttf"))
+    except Exception:  # noqa: BLE001
+        pass
+    for fp in candidates:
+        if Path(fp).exists():
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:  # noqa: BLE001
+                continue
+    return None
+
+
 def draw_detections_png_b64(img, detections: tuple[Detection, ...]) -> str | None:
     """Tespit kutularını ve Türkçe etiketlerini görüntü üzerine çizip base64 PNG döndürür."""
     if img is None:
@@ -261,16 +288,22 @@ def draw_detections_png_b64(img, detections: tuple[Detection, ...]) -> str | Non
     canvas = img.convert("RGB").copy()
     w, h = canvas.size
     draw = ImageDraw.Draw(canvas)
+    font = _load_unicode_font(max(12, min(16, int(w / 48))))
     for det in detections:
         x1, y1, x2, y2 = det.bbox
         box = [int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)]
         color = DAMAGE_CLASSES.get(det.code, {}).get("color", "#2563eb") if det.kind == "damage" else "#0f766e"
         draw.rectangle(box, outline=color, width=3)
         tag = f"{det.code}: {det.label_tr} ({int(round(det.confidence * 100))}%)"
-        ty = max(4, box[1] - 18)
-        tx = max(4, min(w - 220, box[0]))
-        draw.rectangle([tx, ty, min(w - 2, tx + len(tag) * 6 + 10), ty + 17], fill=color)
-        draw.text((tx + 5, ty + 3), tag, fill="#ffffff")
+        if font is not None:
+            tb = draw.textbbox((0, 0), tag, font=font)
+            tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        else:
+            tw, th = len(tag) * 6, 12
+        ty = max(4, box[1] - th - 8)
+        tx = max(4, min(w - tw - 12, box[0]))
+        draw.rectangle([tx, ty, min(w - 2, tx + tw + 10), ty + th + 6], fill=color)
+        draw.text((tx + 5, ty + 2), tag, fill="#ffffff", font=font)
     buf = io.BytesIO()
     canvas.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
@@ -370,9 +403,18 @@ class YOLORoadDetector:
     """Ultralytics YOLOv8 + Hugging Face ağırlıklarıyla gerçek yol hasarı ve trafik işareti tespiti."""
 
     RDD_REPO = "dronefreak/rdd2022-yolov8m"
-    RDD_FILE = "yolov8m_rdd2022.pt"
+    RDD_FILE = "best.pt"
+    SIGN_REPO = "nezahatkorkmaz/traffic-sign-detection"
+    SIGN_FILE = "trafic.pt"
 
-    def __init__(self, damage_weights: str | None = None, sign_weights: str | None = None, conf: float = 0.25):
+    def __init__(
+        self,
+        damage_weights: str | None = None,
+        sign_weights: str | None = None,
+        conf: float = 0.25,
+        local_files_only: bool = False,
+        load_signs: bool = False,
+    ):
         try:
             from ultralytics import YOLO  # type: ignore
         except ImportError as exc:
@@ -381,26 +423,33 @@ class YOLORoadDetector:
             ) from exc
         if damage_weights is None:
             from huggingface_hub import hf_hub_download  # type: ignore
-            damage_weights = hf_hub_download(self.RDD_REPO, self.RDD_FILE)
+            damage_weights = hf_hub_download(self.RDD_REPO, self.RDD_FILE, local_files_only=local_files_only)
+        if sign_weights is None and load_signs:
+            from huggingface_hub import hf_hub_download  # type: ignore
+            sign_weights = hf_hub_download(self.SIGN_REPO, self.SIGN_FILE, local_files_only=local_files_only)
         self._damage_model = YOLO(damage_weights)
         self._sign_model = YOLO(sign_weights) if sign_weights else None
         self.conf = float(conf)
-        self.name = f"yolov8:{damage_weights}"
+        self.name = f"yolov8:{Path(str(damage_weights)).name}"
 
     def _run_model(self, model, img, kind: str) -> list[Detection]:
         w, h = img.size
         results = model.predict(img, conf=self.conf, verbose=False)
         out: list[Detection] = []
+        idx_map = {0: "D00", 1: "D10", 2: "D20", 3: "D40"}
         for res in results:
             names = res.names or {}
+            if res.boxes is None:
+                continue
             for box in res.boxes:
                 cls_id = int(box.cls[0])
-                raw = str(names.get(cls_id, f"CLS_{cls_id}"))
+                raw = str(names.get(cls_id, f"CLS_{cls_id}")).strip()
                 conf = float(box.conf[0])
                 x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
                 norm = (x1 / w, y1 / h, x2 / w, y2 / h)
                 if kind == "damage":
-                    code = raw if raw in DAMAGE_CLASSES else ("D40" if "pothole" in raw.lower() else "D00")
+                    up = raw.upper()
+                    code = up if up in DAMAGE_CLASSES else idx_map.get(cls_id, "D40" if "pothole" in raw.lower() else "D00")
                     label = DAMAGE_CLASSES[code]["label_tr"]
                 else:
                     code = raw
@@ -429,12 +478,75 @@ class YOLORoadDetector:
         )
 
     def inspect_sample(self, sample_id: str) -> RoadInspection:
-        # Hazır örnek sahneler için görüntüyü üretip gerçek YOLO modelinden geçirir
         cfg = SAMPLE_SCENES[sample_id]
         img = _render_scene_image(cfg)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         return self.inspect_image_bytes(buf.getvalue())
+
+
+def inspect_frames_for_segment(
+    detector,
+    frames: list[bytes],
+    start_km: float = 0.0,
+    end_km: float = 50.0,
+    lat: float | None = None,
+    lon: float | None = None,
+    label: str = "",
+) -> dict[str, Any]:
+    """Çoklu dashcam karesini (video/kare dizisi) analiz edip tek bir GPS segment riskine özetler (Issue #30)."""
+    if not frames:
+        raise ValueError("En az bir görüntü karesi gereklidir")
+    from .road_risk import RoadSegmentRisk
+
+    per_frame = []
+    rdis = []
+    limits = []
+    total_dmg = 0
+    total_signs = 0
+    for idx, raw in enumerate(frames):
+        insp = detector.inspect_image_bytes(raw)
+        rdis.append(insp.rdi)
+        if insp.detected_speed_limit_kmh is not None:
+            limits.append(insp.detected_speed_limit_kmh)
+        dmg_n = sum(1 for d in insp.detections if d.kind == "damage")
+        sign_n = sum(1 for d in insp.detections if d.kind == "sign")
+        total_dmg += dmg_n
+        total_signs += sign_n
+        per_frame.append({
+            "frame_index": idx,
+            "rdi": round(insp.rdi, 3),
+            "risk_level": insp.risk_level,
+            "damage_count": dmg_n,
+            "sign_count": sign_n,
+            "speed_limit_kmh": insp.detected_speed_limit_kmh,
+        })
+
+    # Kötü kesimleri gözden kaçırmamak için P75 / ortalama karışımı segment RDI'sı
+    agg_rdi = float(np.clip(0.5 * float(np.mean(rdis)) + 0.5 * float(np.percentile(rdis, 75)), 0.0, 1.0))
+    speed_lim = min(limits) if limits else None
+    seg = RoadSegmentRisk(
+        start_km=float(start_km),
+        end_km=float(end_km),
+        rdi=agg_rdi,
+        speed_limit_kmh=speed_lim,
+        lat=lat,
+        lon=lon,
+        label=label or f"Dashcam ({len(frames)} kare)",
+    )
+    return {
+        "frame_count": len(frames),
+        "backend": getattr(detector, "name", "unknown"),
+        "mean_rdi": round(float(np.mean(rdis)), 3),
+        "max_rdi": round(float(np.max(rdis)), 3),
+        "segment_rdi": round(agg_rdi, 3),
+        "risk_level": risk_level_from_rdi(agg_rdi),
+        "detected_speed_limit_kmh": speed_lim,
+        "total_damage_detections": total_dmg,
+        "total_sign_detections": total_signs,
+        "segment": seg.to_dict(),
+        "frames": per_frame,
+    }
 
 
 def get_road_detector(backend: str = "heuristic", damage_weights: str | None = None, sign_weights: str | None = None):
@@ -445,7 +557,7 @@ def get_road_detector(backend: str = "heuristic", damage_weights: str | None = N
         return YOLORoadDetector(damage_weights=damage_weights, sign_weights=sign_weights)
     if backend == "auto":
         try:
-            return YOLORoadDetector(damage_weights=damage_weights, sign_weights=sign_weights)
+            return YOLORoadDetector(damage_weights=damage_weights, sign_weights=sign_weights, local_files_only=True)
         except Exception:  # noqa: BLE001
             return HeuristicRoadDetector()
     raise ValueError(f"Geçersiz görüntü arka ucu: {backend!r}")

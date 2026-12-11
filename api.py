@@ -17,8 +17,8 @@ from yolenerji.nlu_assistant import parse_turkish_query, tool_schema
 from yolenerji.planner import MODES, corridor_temperature, plan_trip
 from yolenerji.provenance import audit_repository
 from yolenerji.recommender import BREAK_PROFILES
-from yolenerji.road_risk import RoadConditions, apply_road_conditions
-from yolenerji.road_vision import SAMPLE_SCENES, get_road_detector
+from yolenerji.road_risk import RoadConditions, RoadSegmentRisk, apply_road_conditions
+from yolenerji.road_vision import SAMPLE_SCENES, get_road_detector, inspect_frames_for_segment
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
@@ -175,6 +175,7 @@ def plan():
     net = get_network(name)
     temp_c, temp_source = corridor_temperature(name, month)
     params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    road_segments = payload.get("road_segments") or []
     result = plan_trip(
         net,
         PROFILES[vehicle_key],
@@ -188,6 +189,7 @@ def plan():
         break_profile=break_profile,
         road_rdi=road_rdi,
         speed_limit_kmh=speed_limit,
+        road_segments=road_segments,
     )
     if not result["feasible"]:
         return jsonify({"feasible": False, "message": result["message"], "stations": []})
@@ -336,6 +338,39 @@ def detect_road():
     out = inspection.to_dict()
     out["physics_impact"] = physics_impact
     return jsonify(clean(out))
+
+
+@app.post("/api/detect-road-batch")
+def detect_road_batch():
+    """Çoklu dashcam karesini (video/kare dizisi) analiz edip GPS/km segment riskine dönüştürür (Issue #30)."""
+    payload = request.get_json(silent=True) or {}
+    frames_b64 = payload.get("frames_base64") or []
+    if not isinstance(frames_b64, list) or not (1 <= len(frames_b64) <= 16):
+        return jsonify({"error": "1 ile 16 arasında base64 görüntü karesi gönderilmelidir."}), 400
+    frames: list[bytes] = []
+    for item in frames_b64:
+        try:
+            raw = base64.b64decode(str(item).split(",", 1)[-1])
+        except ValueError:
+            return jsonify({"error": "Geçersiz base64 kare verisi."}), 400
+        if len(raw) > MAX_IMAGE_BYTES:
+            return jsonify({"error": "Bir kare 8 MB sınırını aşıyor."}), 400
+        frames.append(raw)
+
+    backend = str(payload.get("backend", "heuristic"))
+    if backend not in ("heuristic", "auto", "yolo"):
+        backend = "heuristic"
+    try:
+        start_km = float(payload.get("start_km", 0.0))
+        end_km = float(payload.get("end_km", 50.0))
+        lat = None if payload.get("lat") is None else float(payload["lat"])
+        lon = None if payload.get("lon") is None else float(payload["lon"])
+        label = str(payload.get("label", ""))
+        detector = get_road_detector(backend)
+        report = inspect_frames_for_segment(detector, frames, start_km=start_km, end_km=end_km, lat=lat, lon=lon, label=label)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(clean(report))
 
 
 @app.post("/api/assistant")
