@@ -105,6 +105,7 @@ yolenerji/
   road_risk.py                  Yol hasarı (RDI) ve hız levhası → fiziksel enerji/süre ve harita riski
   waiting_ml.py                 ACN-Data yükleyici + Fourier Ridge / GBDT / Lag-MLP / PyTorch LSTM modelleri
   provenance.py                 Ortak veri şeması, SHA-256 manifest doğrulama ve AI köken denetimi (#6)
+  explain.py                    Açıklanabilir Karar (XAI) & 5 senaryolu Karşı-Olgusal 'Ne Olurdu?' motoru (#10, #12)
   planner.py                    Tüm katmanları birleştiren tek giriş noktası
 scripts/
   fetch_osm.py, fetch_poi.py    OSM istasyon ve istasyon çevresi POI veri çekimi (Overpass API)
@@ -112,7 +113,8 @@ scripts/
   eval_vision_energy.py         AS5 nicel deneyleri → results/v4_vision_*.*
   eval_waiting_ml.py            Issue #9 ML bekleme kıyaslaması → results/v4_waiting_ml.*
   eval_data_quality.py          Issue #11 veri kalitesi ablasyonu → results/v4_data_quality_ablation.*
-tests/                          83 birim ve API entegrasyon testi (v3 + v4)
+  eval_xai_whatif.py            Karşı-Olgusal XAI ('Ne Olurdu?') deneyleri → results/v4_whatif_xai.*
+tests/                          86 birim ve API entegrasyon testi (v3 + v4)
 docs/
   V4_ISSUES.md                  v4 yol haritası (#22–#29)
   TEZ_RAPORU_TASLAK.md          7 bölümlü tam Türkçe bitirme tezi rapor taslağı (#14)
@@ -132,7 +134,7 @@ python api.py                                    # http://127.0.0.1:5000
 # 2. İsteğe bağlı: Gerçek BERTurk ABSA + YOLOv8 RDD2022 ağırlıkları için
 pip install -r requirements-ai.txt
 
-# 3. Tüm testler (83 birim + API entegrasyon testi)
+# 3. Tüm testler (86 birim + API entegrasyon testi)
 python -m unittest discover -s tests -v
 
 # 4. v4 Tez Deneyleri (AS4, AS5 & AS6)

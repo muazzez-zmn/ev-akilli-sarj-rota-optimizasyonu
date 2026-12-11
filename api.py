@@ -10,6 +10,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
 
 from yolenerji.energy import BODIES, EnergyModel
+from yolenerji.explain import explain_pareto_choice, run_what_if
 from yolenerji.network import DEST, ORIGIN
 from yolenerji.nlp_absa import get_absa_analyzer
 from yolenerji.planner import MODES, corridor_temperature, plan_trip
@@ -208,6 +209,7 @@ def plan():
         "stops": stops,
         "stop_recommendations": result.get("stop_recommendations", []),
         "road_markers": result.get("road_markers", []),
+        "explanation": explain_pareto_choice(result, mode),
         "baselines": records(result["baselines"]),
         "path": result["path"],
         "geometry": net.meta.get("route_geometry", []),
@@ -322,6 +324,48 @@ def detect_road():
 
     out = inspection.to_dict()
     out["physics_impact"] = physics_impact
+    return jsonify(clean(out))
+
+
+@app.post("/api/what-if")
+def what_if():
+    """Karşı-olgusal 'Ne Olurdu?' (Counterfactual XAI) analizi (issue #10, #12)."""
+    payload = request.get_json(silent=True) or {}
+    name = str(payload.get("scenario", ""))
+    if name not in scenario_names():
+        return jsonify({"error": "Seçilen rota için ağ verisi bulunamadı."}), 400
+    vehicle_key = str(payload.get("vehicle", "orta"))
+    if vehicle_key not in PROFILES:
+        return jsonify({"error": "Araç profili geçersiz."}), 400
+    try:
+        soc = float(payload.get("soc", 80))
+        floor = float(payload.get("arrival_floor", 15))
+        hour = float(payload.get("departure_hour", 9))
+        vot = float(payload.get("time_value", 300))
+        month = int(payload.get("month", 7))
+        road_rdi = float(payload.get("road_rdi", 0.0))
+        raw_limit = payload.get("speed_limit_kmh")
+        speed_limit = None if raw_limit in (None, "", 0, "0") else float(raw_limit)
+        if not 1 <= soc <= 100 or not 0 <= floor <= 60 or not 0 <= hour < 24 or not 1 <= month <= 12 or not 0 <= road_rdi <= 1:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "Girdi değerlerinden biri geçersiz."}), 400
+
+    mode = str(payload.get("mode", "balanced"))
+    if mode not in MODES:
+        mode = "balanced"
+    break_profile = str(payload.get("break_profile", "dengeli"))
+    if break_profile not in BREAK_PROFILES:
+        break_profile = "dengeli"
+    waiting_obj, waiting_kind = get_waiting_model(str(payload.get("waiting_model", "ml_nn")))
+    net = get_network(name)
+    params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    out = run_what_if(
+        net, PROFILES[vehicle_key], soc, waiting_obj, params,
+        scenario_name=name, vehicle_key=vehicle_key, vot=vot, mode=mode,
+        break_profile=break_profile, road_rdi=road_rdi, speed_limit_kmh=speed_limit,
+    )
+    out["waiting_model"] = waiting_kind
     return jsonify(clean(out))
 
 
