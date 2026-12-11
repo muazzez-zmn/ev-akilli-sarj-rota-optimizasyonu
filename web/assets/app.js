@@ -64,13 +64,11 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   $('theme-toggle').textContent = dark ? '☀️' : '🌙';
   localStorage.setItem('yolenerji_theme', dark ? 'dark' : 'light');
-  if (map) {
-    if (tileLayer) map.removeLayer(tileLayer);
-    const url = dark
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const attr = dark ? '© OpenStreetMap · © CARTO' : '© OpenStreetMap contributors';
-    tileLayer = L.tileLayer(url, { attribution: attr, maxZoom: 19 }).addTo(map);
+  if (map && !tileLayer) {
+    tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
   }
 }
 

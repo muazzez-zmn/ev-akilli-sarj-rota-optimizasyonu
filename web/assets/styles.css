@@ -678,6 +678,9 @@ input[type=range] {
 .map-head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .map-wrap { height: 420px; position: relative; }
 #map { height: 100%; width: 100%; background: var(--surface-2); }
+[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%) saturate(85%);
+}
 .map-legend {
   position: absolute;
   bottom: 14px;
