@@ -1,0 +1,33 @@
+{
+  "dataset": "smart_tourism_absa_1500.csv",
+  "source": "Salur & Aydin (IEEE ASYU 2021) — Turkish Smart Tourism ABSA Corpus (TUBITAK 119E655)",
+  "url": "https://github.com/salurumut/Turkish-Aspect-Based-Sentiment-Analysis-Corpus-for-Smart-Tourism",
+  "doi": "10.1109/ASYU52992.2021.9599037",
+  "fetched_at": "2026-12-11T08:17:53.723987+00:00",
+  "total_parsed_pairs": 24174,
+  "full_corpus_polarity_counts": {
+    "positive": 19791,
+    "negative": 2486,
+    "neutral": 1897
+  },
+  "curated_samples": 1500,
+  "curated_polarity_counts": {
+    "positive": 500,
+    "negative": 500,
+    "neutral": 500
+  },
+  "curated_aspect_counts": {
+    "ortam_guvenlik": 708,
+    "fiyat": 241,
+    "temizlik": 206,
+    "yemek_kahve": 191,
+    "servis": 154
+  },
+  "curated_kind_counts": {
+    "explicit": 967,
+    "implicit": 533
+  },
+  "unique_reviews": 1500,
+  "sha256": "b25f47e9447b8d94af6f302261401fb37c5b720e79fa1a954b5be9dbcbba7358",
+  "license": "Akademik araştırma / atıf gerektirir (Salur & Aydin, ASYU 2021)"
+}

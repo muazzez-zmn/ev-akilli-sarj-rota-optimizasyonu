@@ -23,17 +23,19 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from yolenerji.nlp_absa import ASPECTS, LexiconABSA, get_absa_analyzer  # noqa: E402
+from yolenerji.nlp_absa import ASPECTS, LexiconABSA, TfidfLinearABSA, get_absa_analyzer  # noqa: E402
 from yolenerji.planner import corridor_temperature, plan_trip  # noqa: E402
 from yolenerji.poi import POI, load_smart_tourism_absa  # noqa: E402
 from yolenerji.recommender import BREAK_PROFILES, recommend_for_stop  # noqa: E402
 from yolenerji.scenarios import load_network  # noqa: E402
 from yolenerji.search import Params  # noqa: E402
+from yolenerji.stats_eval import bootstrap_ci, format_p_value, mcnemar_test, wilcoxon_signed_rank  # noqa: E402
 from yolenerji.vehicle import PROFILES  # noqa: E402
 from yolenerji.waiting import SyntheticHourly  # noqa: E402
 
 RESULTS_DIR = ROOT / "results"
 NETWORK_DIR = ROOT / "data" / "networks"
+DEFAULT_REAL_ABSA = ROOT / "data" / "nlp" / "smart_tourism_absa_1500.csv"
 
 # 30 etiketli Türkçe otoyol mola / turizm ABSA değerlendirme kümesi (5 boyut × 6 örnek; zıtlık ve olumsuzluk içerir)
 BUILTIN_ABSA_BENCHMARK: list[tuple[str, str, str]] = [
@@ -89,72 +91,102 @@ def _macro_f1(y_true: list[str], y_pred: list[str], labels=("positive", "neutral
     return acc, macro, f1s
 
 
-def evaluate_absa(corpus_path: str | None = None, include_berturk: bool = False) -> pd.DataFrame:
-    if corpus_path:
-        df_c = load_smart_tourism_absa(corpus_path)
+def _stratified_folds(labels: list[str], k: int = 5) -> np.ndarray:
+    folds = np.zeros(len(labels), dtype=int)
+    for cls in sorted(set(labels)):
+        idxs = [i for i, v in enumerate(labels) if v == cls]
+        for pos, i in enumerate(idxs):
+            folds[i] = pos % k
+    return folds
+
+
+def _make_absa_row(
+    model_name: str,
+    dataset_name: str,
+    y_true: list[str],
+    y_pred: list[str],
+    ms_per_review: float,
+    baseline_pred: list[str] | None = None,
+) -> dict:
+    acc, mf1, f1s = _macro_f1(y_true, y_pred)
+    ci_lo, ci_hi = bootstrap_ci(y_true, y_pred, lambda yt, yp: _macro_f1(list(yt), list(yp))[1], n_boot=300, seed=42)
+    p_str = "—"
+    if baseline_pred is not None:
+        mc = mcnemar_test(y_true, baseline_pred, y_pred)
+        p_str = format_p_value(mc["p_value"])
+    return {
+        "model": model_name,
+        "dataset": dataset_name,
+        "n": len(y_true),
+        "accuracy": round(acc, 4),
+        "macro_f1": round(mf1, 4),
+        "f1_ci95": f"[{ci_lo:.3f}, {ci_hi:.3f}]",
+        "f1_pos": round(f1s["positive"], 4),
+        "f1_neu": round(f1s["neutral"], 4),
+        "f1_neg": round(f1s["negative"], 4),
+        "mcnemar_p_vs_lex": p_str,
+        "ms_per_review": round(ms_per_review, 3),
+    }
+
+
+def evaluate_absa(corpus_path: str | None = None, include_berturk: bool = False, berturk_model: str | None = None) -> pd.DataFrame:
+    resolved = Path(corpus_path) if corpus_path else (DEFAULT_REAL_ABSA if DEFAULT_REAL_ABSA.exists() else None)
+    if resolved is not None and resolved.exists():
+        df_c = load_smart_tourism_absa(resolved)
         samples = list(zip(df_c["text"], df_c["aspect"], df_c["polarity"]))
-        dataset_name = Path(corpus_path).name
+        dataset_name = resolved.name
     else:
         samples = BUILTIN_ABSA_BENCHMARK
         dataset_name = "builtin_tr_rest_area_30"
 
+    texts = [s[0] for s in samples]
+    aspects = [s[1] for s in samples]
     y_true = [s[2] for s in samples]
     lex = LexiconABSA()
     rows = []
 
     # 1) Baz çizgi: Tümcecik ayrımı olmadan yalnız cümle-geneli duygu (ABSA yok)
     t0 = time.perf_counter()
-    pred_whole = [lex.analyze(text).overall_polarity for text, _, _ in samples]
+    pred_whole = [lex.analyze(text).overall_polarity for text in texts]
     ms_whole = (time.perf_counter() - t0) * 1000.0 / len(samples)
-    acc, mf1, f1s = _macro_f1(y_true, pred_whole)
-    rows.append({
-        "model": "Cümle-geneli duygu (ABSA yok)",
-        "dataset": dataset_name,
-        "n": len(samples),
-        "accuracy": round(acc, 4),
-        "macro_f1": round(mf1, 4),
-        "f1_pos": round(f1s["positive"], 4),
-        "f1_neu": round(f1s["neutral"], 4),
-        "f1_neg": round(f1s["negative"], 4),
-        "ms_per_review": round(ms_whole, 3),
-    })
 
-    # 2) Önerilen hafif model: Tümcecik & olumsuzluk duyarlı Türkçe ABSA
+    # 2) Kural/sözlük baz çizgisi: Tümcecik & olumsuzluk duyarlı Türkçe ABSA
     t0 = time.perf_counter()
-    pred_absa = [lex.predict_aspect_polarity(text, asp)[0] for text, asp, _ in samples]
+    pred_absa = [lex.predict_aspect_polarity(text, asp)[0] for text, asp in zip(texts, aspects)]
     ms_absa = (time.perf_counter() - t0) * 1000.0 / len(samples)
-    acc, mf1, f1s = _macro_f1(y_true, pred_absa)
-    rows.append({
-        "model": "LexiconABSA (Tümcecik + Olumsuzluk)",
-        "dataset": dataset_name,
-        "n": len(samples),
-        "accuracy": round(acc, 4),
-        "macro_f1": round(mf1, 4),
-        "f1_pos": round(f1s["positive"], 4),
-        "f1_neu": round(f1s["neutral"], 4),
-        "f1_neg": round(f1s["negative"], 4),
-        "ms_per_review": round(ms_absa, 3),
-    })
 
-    # 3) Opsiyonel BERTurk ABSA (transformers kuruluysa)
+    rows.append(_make_absa_row("Cümle-geneli Sözlük (ABSA yok)", dataset_name, y_true, pred_whole, ms_whole, baseline_pred=pred_absa))
+    rows.append(_make_absa_row("LexiconABSA (Tümcecik + Olumsuzluk)", dataset_name, y_true, pred_absa, ms_absa))
+
+    # 3–4) Gerçek ML Modelleri: 5-katlı katmanlı çapraz doğrulama (veri sızıntısız)
+    if len(samples) >= 50:
+        folds = _stratified_folds(y_true, k=5)
+        for loss, label in (
+            ("svm", "TfidfLinearSVM (5-Katlı CV)"),
+            ("softmax", "TfidfSoftmaxABSA (Yön-Koşullu, 5-Katlı CV)"),
+        ):
+            oof = [""] * len(samples)
+            pred_time = 0.0
+            for f in range(5):
+                tr = [i for i in range(len(samples)) if folds[i] != f]
+                te = [i for i in range(len(samples)) if folds[i] == f]
+                clf = TfidfLinearABSA(loss=loss, max_features=3500, l2=3e-4, epochs=45, lr=0.05, seed=42 + f)
+                clf.fit([texts[i] for i in tr], [aspects[i] for i in tr], [y_true[i] for i in tr])
+                t1 = time.perf_counter()
+                preds = clf.predict_batch([texts[i] for i in te], [aspects[i] for i in te])
+                pred_time += time.perf_counter() - t1
+                for i, p in zip(te, preds):
+                    oof[i] = p
+            rows.append(_make_absa_row(label, dataset_name, y_true, oof, pred_time * 1000.0 / len(samples), baseline_pred=pred_absa))
+
+    # 5) Opsiyonel gerçek BERTurk ABSA (transformers + torch kuruluysa)
     if include_berturk:
         try:
-            bert = get_absa_analyzer("berturk")
+            bert = get_absa_analyzer("berturk", model_name=berturk_model)
             t0 = time.perf_counter()
-            pred_bert = [bert.predict_aspect_polarity(text, asp)[0] for text, asp, _ in samples]
+            pred_bert = [bert.predict_aspect_polarity(text, asp)[0] for text, asp in zip(texts, aspects)]
             ms_bert = (time.perf_counter() - t0) * 1000.0 / len(samples)
-            acc, mf1, f1s = _macro_f1(y_true, pred_bert)
-            rows.append({
-                "model": bert.name,
-                "dataset": dataset_name,
-                "n": len(samples),
-                "accuracy": round(acc, 4),
-                "macro_f1": round(mf1, 4),
-                "f1_pos": round(f1s["positive"], 4),
-                "f1_neu": round(f1s["neutral"], 4),
-                "f1_neg": round(f1s["negative"], 4),
-                "ms_per_review": round(ms_bert, 3),
-            })
+            rows.append(_make_absa_row(bert.name, dataset_name, y_true, pred_bert, ms_bert, baseline_pred=pred_absa))
         except Exception as exc:  # noqa: BLE001
             print(f"[Uyarı] BERTurk değerlendirmesi atlandı: {exc}")
 
@@ -268,7 +300,7 @@ def evaluate_comfort_pareto() -> pd.DataFrame:
                 bal = plan_trip(net, veh, 65.0, waiting, p, how="balanced", with_baselines=False,
                                 vehicle_key=vkey, temp_c=temp_c, mc_n=10, break_profile="yemek_kahve")
                 comf = plan_trip(net, veh, 65.0, waiting, p, how="comfort", with_baselines=False,
-                                 vehicle_key=vkey, temp_c=temp_c, mc_n=10, break_profile="yemek_kahve", break_value_try=350.0)
+                                 vehicle_key=vkey, temp_c=temp_c, mc_n=10, break_profile="yemek_kahve", break_value_try=450.0)
                 if not (bal["feasible"] and comf["feasible"]):
                     continue
                 bc, cc = bal["chosen"], comf["chosen"]
@@ -288,6 +320,7 @@ def evaluate_comfort_pareto() -> pd.DataFrame:
                     "changed": bc["route"] != cc["route"],
                 })
     raw = pd.DataFrame(records)
+    wx = wilcoxon_signed_rank(raw["comf_bq"].to_list(), raw["bal_bq"].to_list())
     summary = raw.groupby("senaryo", as_index=False).agg(
         n=("d_min", "count"),
         rota_degisen=("changed", "sum"),
@@ -299,6 +332,7 @@ def evaluate_comfort_pareto() -> pd.DataFrame:
         comf_mola_kalitesi_pct=("comf_bq", "mean"),
         delta_mola_puan=("d_bq", "mean"),
     )
+    summary["wilcoxon_p"] = "—"
     overall = pd.DataFrame([{
         "senaryo": "GENEL ORTALAMA",
         "n": int(len(raw)),
@@ -310,10 +344,11 @@ def evaluate_comfort_pareto() -> pd.DataFrame:
         "bal_mola_kalitesi_pct": raw["bal_bq"].mean(),
         "comf_mola_kalitesi_pct": raw["comf_bq"].mean(),
         "delta_mola_puan": raw["d_bq"].mean(),
+        "wilcoxon_p": format_p_value(wx["p_value"]),
     }])
     out = pd.concat([summary, overall], ignore_index=True)
     for c in out.columns:
-        if c not in ("senaryo", "n", "rota_degisen"):
+        if c not in ("senaryo", "n", "rota_degisen", "wilcoxon_p"):
             out[c] = out[c].round(2)
     return out
 
@@ -339,9 +374,10 @@ def main():
     parser = argparse.ArgumentParser(description="AS4: Türkçe ABSA ve Mola Öneri nicel deneyleri.")
     parser.add_argument("--corpus", default=None, help="Harici Türkçe ABSA CSV/TSV veri seti yolu")
     parser.add_argument("--berturk", action="store_true", help="transformers kuruluysa BERTurk ABSA modelini de kıyasla")
+    parser.add_argument("--berturk-model", default=None, help="Opsiyonel Hugging Face BERTurk model adı")
     args = parser.parse_args()
 
-    df_absa = evaluate_absa(args.corpus, include_berturk=args.berturk)
+    df_absa = evaluate_absa(args.corpus, include_berturk=args.berturk, berturk_model=args.berturk_model)
     save_table(df_absa, "v4_absa_eval", "AS4.1 — Türkçe Özellik Bazlı Duygu Analizi (ABSA) Değerlendirmesi")
     print("\n=== AS4.1: Türkçe ABSA Değerlendirmesi ===")
     print(df_absa.to_string(index=False))

@@ -90,9 +90,9 @@ def audit_repository(root: str | Path = ROOT) -> dict:
     base = Path(root)
     data_dir = base / "data"
 
-    # 1) Manifest bütünlüğü (stations, climate, poi)
+    # 1) Manifest bütünlüğü (stations, climate, poi, nlp, acn)
     manifests = []
-    for sub in ("stations", "climate", "poi"):
+    for sub in ("stations", "climate", "poi", "nlp", "acn"):
         d = data_dir / sub
         if d.exists():
             for mp in sorted(d.glob("*.manifest.json")):

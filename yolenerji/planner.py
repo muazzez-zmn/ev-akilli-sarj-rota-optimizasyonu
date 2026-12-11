@@ -137,7 +137,7 @@ def _stop_recommendations(label, net, depart_hour, poi_map, profile, analyzer, c
 
 def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True,
               vehicle_key=None, temp_c=T_REF_C, physics=True, carbon_price=0.0, p_fail=0.15, mc_n=200,
-              break_profile="dengeli", absa_backend="lexicon", include_recommendations=True, break_value_try=250.0,
+              break_profile="dengeli", absa_backend="lexicon", include_recommendations=True, break_value_try=450.0,
               road_rdi=0.0, speed_limit_kmh=None, road_affected_share=0.50):
     """Dönüş sözlüğü: pareto, chosen (özet + güvenilirlik + mola kalitesi), stops, stop_recommendations, road_markers, path, baselines, world.
 
@@ -149,20 +149,24 @@ def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="bala
     rc = RoadConditions(rdi=float(road_rdi), speed_limit_kmh=speed_limit_kmh, affected_share=float(road_affected_share))
     active_net = apply_road_conditions(net, rc) if not rc.is_neutral else net
     world = build_world(active_net, vehicle, vehicle_key, temp_c, physics, road_conditions=rc if not rc.is_neutral else None)
-    p = replace(params, co2_objective=True, backup=(how == "robust"),
+    p = replace(params, co2_objective=(how != "comfort"), backup=(how == "robust"), eps_break=0.08,
                 **{k: max(getattr(params, k), v) for k, v in UI_EPS.items()})
-    front = search(active_net, vehicle, soc0, waiting, p, **world)
-    if not front and how == "robust":
-        return {"feasible": False, "message": "Yedek istasyon kısıtıyla uygulanabilir rota bulunamadı; "
-                                              "'Dengeli' seçeneğini deneyin ya da başlangıç şarjını artırın."}
-    if not front:
-        return {"feasible": False, "message": "Bu ayarlarla uygulanabilir rota bulunamadı (menzil/istasyon yetersiz)."}
 
     analyzer = get_absa_analyzer(absa_backend) if (include_recommendations or how == "comfort") else None
     station_scores, poi_map, sent_cache = (
         station_break_scores(active_net, profile=break_profile, analyzer=analyzer, ref_hour=p.depart_hour)
         if analyzer is not None else (None, {}, {})
     )
+    # Konfor modunda mola kalitesi 4. ölçüt olarak aramaya dahil edilir; böylece kaliteli duraklar budanmaz
+    search_kw = dict(world)
+    if how == "comfort" and station_scores is not None:
+        search_kw["break_scores"] = station_scores
+    front = search(active_net, vehicle, soc0, waiting, p, **search_kw)
+    if not front and how == "robust":
+        return {"feasible": False, "message": "Yedek istasyon kısıtıyla uygulanabilir rota bulunamadı; "
+                                              "'Dengeli' seçeneğini deneyin ya da başlangıç şarjını artırın."}
+    if not front:
+        return {"feasible": False, "message": "Bu ayarlarla uygulanabilir rota bulunamadı (menzil/istasyon yetersiz)."}
     best = choose(
         front,
         "balanced" if how == "robust" else how,

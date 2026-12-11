@@ -164,6 +164,26 @@ def _build_reason(
     return " · ".join(parts)
 
 
+def _osm_metadata_signal(poi: POI, profile: str) -> float:
+    """Gerçek OSM yapısal etiketlerinden (erişilebilirlik, Wi-Fi, açık alan, marka, zenginlik) [0.35, 0.85] sinyal."""
+    base = 0.50
+    if poi.wheelchair:
+        base += 0.12 if profile == "aile" else 0.06
+    if poi.wifi:
+        base += 0.10 if profile in ("kahve", "dengeli", "yemek_kahve") else 0.05
+    if poi.outdoor_seating:
+        base += 0.10 if profile in ("aile", "turistik") else 0.05
+    if poi.brand:
+        base += 0.05
+    if poi.cuisine:
+        base += 0.06 if profile in ("yemek_kahve", "aile") else 0.03
+    if poi.open_24h:
+        base += 0.05 if profile == "hizli_mola" else 0.02
+    if poi.osm_tag_count > 0:
+        base += min(0.10, 0.015 * max(0, poi.osm_tag_count - 2))
+    return max(0.35, min(0.88, base))
+
+
 def score_poi_for_stop(
     poi: POI,
     distance_km: float,
@@ -185,6 +205,9 @@ def score_poi_for_stop(
 
     walk_one_way = distance_km / 4.5 * 60.0  # 4,5 km/s ortalama yürüyüş hızı
     absa_score = _weighted_absa(summary, cfg["aspects"])
+    # Yorumu olmayan gerçek OSM mekânlarında yapısal OSM etiket sinyaliyle (erişilebilirlik, Wi-Fi, marka vb.) zenginleştir
+    if summary["review_count"] == 0:
+        absa_score = _osm_metadata_signal(poi, profile)
     dur_fit = _duration_fit(poi.typical_min, break_min, walk_roundtrip_min=2.0 * walk_one_way)
     t_fit, open_now = _time_fit(poi, arrive_hour)
     cat_fit = cfg["categories"].get(poi.category, 0.5)
@@ -272,7 +295,7 @@ def station_break_scores(
         cat_div = min(1.0, len({p.category for p in walkable}) / 4.0)
         density = min(1.0, math.log1p(len(walkable)) / math.log1p(12.0))
         richness = 0.55 * cat_div + 0.45 * density
-        scores[st.id] = round(max(0.0, min(1.0, 0.80 * top_mean + 0.20 * richness)), 4)
+        scores[st.id] = round(max(0.0, min(1.0, 0.72 * top_mean + 0.28 * richness)), 4)
     return scores, pmap, cache
 
 
