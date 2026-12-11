@@ -59,10 +59,7 @@ scripts/
 figures/                        9 adet 300 DPI akademik şekil + 6 gerçek RDD2022 tespit karesi
 tests/                          109 birim ve API entegrasyon testi (GitHub Actions CI yeşil)
 docs/
-  TEZ_RAPORU_TASLAK.md          Tam güncellenmiş Türkçe & İngilizce bitirme tezi raporu
-  tez_main.tex, kaynakca.bib    Derlenebilir LaTeX tez şablonu ve 26 akademik BibTeX kaynağı
-  JURI_SAVUNMA_KILAVUZU.md      5 dakikalık canlı demo akışı + 15 zorlu jüri soru-yanıtı
-  DANISMAN_OZGUNLUK_OZETI.md    1 sayfalık danışman özgünlük ve benzerlik giderim özeti
+  kaynakca.bib                  26 akademik kaynağın BibTeX kayıtları
 ```
 
 ---

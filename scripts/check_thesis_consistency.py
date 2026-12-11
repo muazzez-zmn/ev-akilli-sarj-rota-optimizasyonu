@@ -48,29 +48,32 @@ def run_consistency_audit() -> dict:
     errors: list[str] = []
     checks: list[str] = []
 
-    thesis_path = ROOT / "docs" / "TEZ_RAPORU_TASLAK.md"
     readme_path = ROOT / "README.md"
-    tex_path = ROOT / "docs" / "tez_main.tex"
     bib_path = ROOT / "docs" / "kaynakca.bib"
-    jury_path = ROOT / "docs" / "JURI_SAVUNMA_KILAVUZU.md"
-    advisor_path = ROOT / "docs" / "DANISMAN_OZGUNLUK_OZETI.md"
+    thesis_path = ROOT / "docs" / "TEZ_RAPORU_TASLAK.md"
+    tex_path = ROOT / "docs" / "tez_main.tex"
 
-    for p in (thesis_path, readme_path, tex_path, bib_path, jury_path, advisor_path):
+    for p in (readme_path, bib_path):
         if not p.exists():
             errors.append(f"Eksik belge: {p.relative_to(ROOT)}")
 
     if errors:
         return {"ok": False, "errors": errors, "checks": checks}
 
-    thesis = thesis_path.read_text(encoding="utf-8")
     readme = readme_path.read_text(encoding="utf-8")
-    tex = tex_path.read_text(encoding="utf-8")
     bib = bib_path.read_text(encoding="utf-8")
+    thesis = thesis_path.read_text(encoding="utf-8") if thesis_path.exists() else None
+    tex = tex_path.read_text(encoding="utf-8") if tex_path.exists() else None
 
-    # 1. Gerçek birim test sayısının rapor ve README ile eşleşmesi
+    # 1. Gerçek birim test sayısının README (ve varsa rapor/LaTeX) ile eşleşmesi
     suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
     actual_tests = suite.countTestCases()
-    for label, content in (("TEZ_RAPORU_TASLAK.md", thesis), ("README.md", readme), ("tez_main.tex", tex)):
+    targets: list[tuple[str, str]] = [("README.md", readme)]
+    if thesis is not None:
+        targets.append(("TEZ_RAPORU_TASLAK.md", thesis))
+    if tex is not None:
+        targets.append(("tez_main.tex", tex))
+    for label, content in targets:
         if str(actual_tests) not in content:
             errors.append(f"{label} içinde güncel test sayısı ({actual_tests}) geçmiyor.")
     checks.append(f"Birim test sayısı senkronu: {actual_tests} test")
@@ -81,16 +84,16 @@ def run_consistency_audit() -> dict:
         errors.append("provenance.audit_repository() integrity_ok=False döndürdü!")
     checks.append(f"SHA-256 manifest bütünlüğü: {prov['manifest_count']}/{prov['manifest_count']} OK")
 
-    # 3. 9 adet 300 DPI tez şeklinin varlığı ve tez/LaTeX referansları
+    # 3. 9 adet 300 DPI tez şeklinin varlığı (ve varsa rapor/LaTeX referansları)
     for fig in EXPECTED_FIGURES:
         fp = ROOT / "figures" / fig
         if not fp.exists() or fp.stat().st_size < 50_000:
             errors.append(f"Eksik veya geçersiz tez şekli: figures/{fig}")
-        if fig not in thesis:
+        if thesis is not None and fig not in thesis:
             errors.append(f"TEZ_RAPORU_TASLAK.md içinde şekil referansı eksik: {fig}")
-        if fig not in tex:
+        if tex is not None and fig not in tex:
             errors.append(f"docs/tez_main.tex içinde şekil referansı eksik: {fig}")
-    checks.append(f"300 DPI tez şekilleri: {len(EXPECTED_FIGURES)}/{len(EXPECTED_FIGURES)} mevcut ve referanslı")
+    checks.append(f"300 DPI tez şekilleri: {len(EXPECTED_FIGURES)}/{len(EXPECTED_FIGURES)} mevcut")
 
     # 4. Kaynakça BibTeX girdi sayısı (>= 24)
     bib_entries = re.findall(r"^@\w+\{[^,]+,", bib, flags=re.MULTILINE)
@@ -98,7 +101,7 @@ def run_consistency_audit() -> dict:
         errors.append(f"kaynakca.bib içinde en az 24 akademik kayıt bekleniyor, bulunan: {len(bib_entries)}")
     checks.append(f"BibTeX kaynakça: {len(bib_entries)} akademik kayıt")
 
-    # 5. CSV'lerden okunan temel deney sayılarının TEZ_RAPORU_TASLAK.md ve README.md ile birebir tutarlılığı
+    # 5. CSV'lerden okunan temel deney sayılarının README (ve varsa rapor) ile birebir tutarlılığı
     bt_rows = _read_csv("v4_absa_berturk_eval.csv")
     bt_best = bt_rows[-1]
     bt_acc_pct = float(bt_best["accuracy"]) * 100.0
@@ -130,11 +133,11 @@ def run_consistency_audit() -> dict:
         ("3B Eğim Bursa-Ankara Fark %", bursa_pct, 2),
     ]
     for metric_name, val, dec in metric_specs:
-        if not _contains_num(thesis, val, dec):
+        if thesis is not None and not _contains_num(thesis, val, dec):
             errors.append(f"TEZ_RAPORU_TASLAK.md tutarsızlık: {metric_name} ({val:.{dec}f}) bulunamadı.")
         if not _contains_num(readme, val, dec):
             errors.append(f"README.md tutarsızlık: {metric_name} ({val:.{dec}f}) bulunamadı.")
-    checks.append(f"CSV ↔ Tez/README sayısal tutarlılık: {len(metric_specs)}/{len(metric_specs)} ana metrik eşleşti")
+    checks.append(f"CSV ↔ README sayısal tutarlılık: {len(metric_specs)}/{len(metric_specs)} ana metrik eşleşti")
 
     return {
         "ok": len(errors) == 0,
