@@ -69,6 +69,7 @@
    <div class="field"><label>BEKLEME KESTİRİM MODELİ (#9)</label><select class="control" id="waiting-model">
     <option value="synthetic">Sentetik Saatlik Profil</option>
     <option value="ml_gbdt">ML Gradient Boosting (ACN-Data GBDT)</option>
+    <option value="ml_nn">ML Zaman Serisi Sinir Ağı (Lag-MLP)</option>
    </select></div>
    <div class="field"><label>ROTA ÖNCELİĞİ</label><select class="control" id="mode">
     <option value="balanced">Dengeli (süre + ücret + yıpranma)</option>
@@ -127,7 +128,7 @@
      <div class="chart" id="chart"><span class="axis-y">Ücret + yıpranma (TL)</span><span class="axis-x">Toplam süre (dk)</span><svg id="plot"></svg></div>
     </div>
     <div class="card route-list">
-     <div class="list-head"><div><h3 class="card-title">Şarj durakları &amp; Kişiselleştirilmiş Mola Önerileri</h3><div class="sub">Her durağın bekleme+şarj süresine, varış saatine ve Türkçe ABSA yorum puanlarına göre ilk 3 mekân.</div></div><span class="count" id="stop-summary"></span></div>
+     <div class="list-head"><div><h3 class="card-title">Şarj durakları &amp; Kişiselleştirilmiş Mola Önerileri</h3><div class="sub">Her durağın bekleme+şarj süresine, varış saatine ve Türkçe ABSA yorum puanlarına göre ilk 3 mekân.</div></div><div style="display:flex;align-items:center;gap:8px"><span class="count" id="stop-summary"></span><button class="secondary" id="export-md-btn" style="padding:5px 9px;font-size:10px">Rapor İndir (.md)</button></div></div>
      <div id="stops"><div class="empty">Rota hesaplanıyor…</div></div>
     </div>
    </div>
@@ -170,6 +171,18 @@
        </div>
       </div>
      </div>
+    </div>
+   </div>
+
+   <div class="v4-grid" id="ml-audit">
+    <div class="card lab">
+     <div class="list-head"><div><h3 class="card-title">24 Saatlik Bekleme Kestirimi (#9 ML Kıyaslama)</h3><div class="sub" id="wait-chart-sub">Koridor DC istasyonu için Sentetik vs. GBDT vs. Zaman Serisi Sinir Ağı (dk).</div></div><div style="display:flex;gap:5px"><button class="pill" id="btn-weekday">Hafta İçi</button><button class="pill" id="btn-weekend">Hafta Sonu</button></div></div>
+     <div class="chart" id="wait-chart" style="height:175px"><span class="axis-y">Bekleme (dk)</span><span class="axis-x">Saat (00–23)</span><svg id="wait-plot"></svg></div>
+     <div class="asp-mini" style="margin-top:6px"><span class="asp-chip" style="border-color:#94a3b8">━ Sentetik</span><span class="asp-chip" style="border-color:#d97706;color:#995c0f">━ ML GBDT</span><span class="asp-chip" style="border-color:#14744e;color:#14744e">━ <b>Sinir Ağı (Lag-MLP)</b></span></div>
+    </div>
+    <div class="card lab">
+     <div class="list-head"><div><h3 class="card-title">Veri Kalitesi &amp; SHA-256 Köken Denetimi (#6)</h3><div class="sub">Manifest dosya bütünlüğü, istasyon güç doluluğu ve kurulu yapay zekâ arka uçları.</div></div><span class="tag" id="prov-status">Denetleniyor</span></div>
+     <div id="prov-body" class="absa-bars" style="margin-top:10px"><div class="empty">Köken raporu yükleniyor…</div></div>
     </div>
    </div>
 
@@ -331,6 +344,65 @@ function syncRdiLabel(){
   $('rdi-label').textContent='%'+v+(v===0?' (Temiz)':(v<50?' (Orta Hasar)':' (Ağır Hasar)'));
   $('speed-limit-tag').textContent='Hız levhası: '+(detectedSpeedLimit?fmt(detectedSpeedLimit)+' km/s':'yok');
 }
+let waitWeekend=false;
+function renderWaitChart(d){
+  $('wait-chart-sub').textContent=d.station_name+' ('+fmt(d.station_power_kw)+' kW · '+(d.is_weekend?'Hafta Sonu':'Hafta İçi')+') — saatlik bekleme tahmini (dk)';
+  const svg=$('wait-plot'),w=$('wait-chart').clientWidth||360,h=$('wait-chart').clientHeight||175;
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='';
+  const all=[...(d.series.synthetic||[]),...(d.series.ml_gbdt||[]),...(d.series.ml_nn||[])];
+  const ymax=Math.max(10,...all);
+  const drawLine=(arr,color,width,dash)=>{
+    const pts=arr.map((v,i)=>((8+i/23*(w-16)).toFixed(1))+','+((h-8-(v/ymax)*(h-18)).toFixed(1))).join(' ');
+    const pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+    pl.setAttribute('fill','none');pl.setAttribute('stroke',color);pl.setAttribute('stroke-width',width);
+    if(dash)pl.setAttribute('stroke-dasharray',dash);pl.setAttribute('points',pts);svg.appendChild(pl);
+  };
+  drawLine(d.series.synthetic,'#94a3b8','2','4,3');
+  drawLine(d.series.ml_gbdt,'#d97706','2.4','');
+  drawLine(d.series.ml_nn,'#14744e','2.8','');
+}
+async function loadWaitProfile(){
+  try{
+    const r=await fetch('/api/waiting-profile?scenario='+encodeURIComponent($('scenario').value)+'&is_weekend='+(waitWeekend?1:0));
+    if(r.ok)renderWaitChart(await r.json());
+  }catch(e){console.error(e)}
+}
+async function loadProvenance(){
+  try{
+    const r=await fetch('/api/provenance');if(!r.ok)return;const p=await r.json();
+    $('prov-status').textContent=p.integrity_ok?'✓ SHA-256 Doğrulandı':'⚠ Uyarı';
+    const b=p.ai_backends||{};
+    const pills=[
+      ['ABSA Sözlük',b.absa_lexicon],['BERTurk ABSA',b.absa_berturk_ready],
+      ['CV Heuristik',b.vision_heuristic],['YOLOv8',b.vision_yolov8_ready],
+      ['ML GBDT',b.waiting_gbdt],['Sinir Ağı (Lag-MLP)',b.waiting_seq_mlp]
+    ].map(([k,ok])=>'<span class="badge '+(ok?'':'warn')+'">'+esc(k)+': '+(ok?'Hazır':'Opsiyonel')+'</span>').join(' ');
+    const mrows=(p.manifests||[]).map(m=>'<div class="poi-card" style="padding:7px 10px"><div class="poi-head"><span><b>'+esc(m.manifest)+'</b> · '+esc(m.source)+'</span><span class="badge '+(m.integrity_ok?'':'bad')+'">'+(m.integrity_ok?'SHA-256 OK':'Hata')+'</span></div></div>').join('');
+    $('prov-body').innerHTML='<div style="font-size:11px;color:#4f6257">Koridor istasyonu: <b>'+fmt(p.total_corridor_stations)+'</b> · Güç bilinen: <b>%'+fmt(p.power_known_overall_pct,1)+'</b> · Tarife: <b>'+fmt(p.tariff_entries)+'</b> · POI: <b>'+esc(p.poi_mode)+'</b></div><div style="display:flex;flex-wrap:wrap;gap:5px">'+pills+'</div>'+mrows;
+  }catch(e){console.error(e)}
+}
+function exportMarkdownReport(){
+  if(!lastData)return;
+  const c=lastData.chosen,w=lastData.world;
+  const lines=[
+    '# YolEnerji v4 Yolculuk Raporu',
+    '',
+    '- **Koridor:** '+(labels[lastPayload.scenario]||lastPayload.scenario)+' ('+fmt(lastData.meta.route_km)+' km)',
+    '- **Mod / Mola Profili / Bekleme Modeli:** '+lastPayload.mode+' / '+w.break_profile+' / '+(w.waiting_model||'synthetic'),
+    '- **Toplam Süre:** '+timeText(c.total_min)+' | **Ücret:** '+fmt(c.fee_try)+' TL | **Yıpranma:** '+fmt(c.wear_try)+' TL | **CO2:** '+fmt(c.co2_kg,1)+' kg',
+    '- **Mola Kalitesi (ABSA):** '+(c.break_quality==null?'—':'%'+fmt(100*c.break_quality))+' | **YOLO Yol Hasarı (RDI):** %'+fmt((w.road_rdi||0)*100)+' (crr ×'+fmt(w.crr_multiplier||1,2)+')',
+    '',
+    '## Şarj Durakları ve Kişiselleştirilmiş Mola Önerileri',
+  ];
+  (lastData.stops||[]).forEach((s,i)=>{
+    lines.push((i+1)+'. **'+s['İstasyon']+'** ('+s['Operatör']+', '+s['Tür']+' '+fmt(s['Güç (kW)'])+' kW) — Varış '+s['Varış saati']+', Şarj '+fmt(s['Şarj (dk)'])+' dk, Bekleme '+fmt(s['Bekleme (dk)'])+' dk');
+    const rec=(lastData.stop_recommendations||[])[i];
+    if(rec)(rec.recommendations||[]).forEach(p=>lines.push('   - *'+p.name+'* ('+p.category_label+', %'+p.score_pct+'): '+p.reason));
+  });
+  const blob=new Blob([lines.join('\n')],{type:'text/markdown;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='yolenerji_v4_rapor.md';a.click();
+  notify('Yolculuk raporu (.md) indirildi.');
+}
 async function boot(){
   initMap();
   try{
@@ -342,11 +414,15 @@ async function boot(){
     $('break-profile').innerHTML=(cfg.break_profiles||[]).map(b=>'<option value="'+b.id+'">'+b.label+'</option>').join('');
     $('month').innerHTML=MONTHS.map((n,i)=>'<option value="'+(i+1)+'">'+n+'</option>').join('');
     $('month').value=String(new Date().getMonth()+1);
-    $('sample-scenes').innerHTML=(cfg.sample_road_scenes||[]).map(sc=>'<button class="pill" data-scene="'+sc.id+'">'+sc.title+'</button>').join('');
+    $('sample-scenes').innerHTML=(cfg.sample_road_scenes||[]).map(sc=>'<button class="pill" data-scene="'+sc.id+'">'+esc(sc.title)+'</button>').join('');
     document.querySelectorAll('[data-scene]').forEach(btn=>btn.addEventListener('click',()=>detectSample(btn.dataset.scene)));
-    await Promise.all([calculate(),runABSA(),detectSample('bolu_cracks')]);
+    await Promise.all([calculate(),runABSA(),detectSample('bolu_cracks'),loadWaitProfile(),loadProvenance()]);
   }catch(e){notify('API bağlantısı kurulamadı. python api.py ile başlatın.');console.error(e)}
 }
+$('btn-weekday').addEventListener('click',()=>{waitWeekend=false;loadWaitProfile()});
+$('btn-weekend').addEventListener('click',()=>{waitWeekend=true;loadWaitProfile()});
+$('scenario').addEventListener('change',()=>loadWaitProfile());
+$('export-md-btn').addEventListener('click',exportMarkdownReport);
 $('soc').addEventListener('input',e=>$('soc-label').textContent='%'+e.target.value);
 $('rdi').addEventListener('input',()=>{detectedSpeedLimit=null;syncRdiLabel()});
 $('submit').addEventListener('click',calculate);

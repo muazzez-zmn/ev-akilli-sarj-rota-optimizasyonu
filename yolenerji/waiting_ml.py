@@ -337,3 +337,216 @@ def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     r2 = 1.0 - ss_res / ss_tot if ss_tot > 1e-9 else 0.0
     p90 = float(np.percentile(err, 90))
     return {"mae_min": round(mae, 3), "rmse_min": round(rmse, 3), "r2": round(r2, 4), "p90_err_min": round(p90, 3)}
+
+
+class SequenceMLPWaiting:
+    """Kayan zaman pencereli (lag-3 saat) yapay sinir ağı bekleme kestiricisi (saf NumPy, Adam).
+
+    Issue #9 kapsamındaki zaman serisi sinir ağı (LSTM/MLP) kolu:
+      * 12 Fourier + istasyon özniteliğine ek olarak son 3 saatin (h-3, h-2, h-1) öğrenilen
+        talep bağlamını birleştirir (toplam 15 giriş → 32 ReLU → 16 ReLU → 1 çıkış).
+      * Ek ağır kütüphane gerektirmez; `waiting.minutes(station, hour)` arayüzüne tam uyumludur.
+    """
+
+    name = "Zaman Serisi Sinir Ağı (Lag-MLP)"
+
+    def __init__(self, hidden1: int = 32, hidden2: int = 16, epochs: int = 85, lr: float = 0.015,
+                 l2: float = 1e-3, batch_size: int = 64, seed: int = 42, is_weekend: int = 0):
+        self.h1 = int(hidden1)
+        self.h2 = int(hidden2)
+        self.epochs = int(epochs)
+        self.lr = float(lr)
+        self.l2 = float(l2)
+        self.batch_size = int(batch_size)
+        self.seed = int(seed)
+        self.is_weekend = int(is_weekend)
+        self._hourly = HourlyMeanWaiting()
+        self._params: dict[str, np.ndarray] = {}
+        self._mu: np.ndarray | None = None
+        self._sd: np.ndarray | None = None
+        self._cache: dict = {}
+
+    def _lag_features(self, hours: np.ndarray) -> np.ndarray:
+        """Eğitim verisinden öğrenilen geçmiş 3 saatlik (h-3, h-2, h-1) gecikmeli talep penceresi."""
+        lags = []
+        for delta in (3.0, 2.0, 1.0):
+            bins = np.floor((hours - delta) % 24.0).astype(int)
+            lags.append(self._hourly.hourly_[bins] / 30.0)
+        return np.column_stack(lags)
+
+    def _build_x(self, df_or_arrays, hours: np.ndarray) -> np.ndarray:
+        base = extract_features(df_or_arrays)
+        return np.hstack([base, self._lag_features(hours)])
+
+    def _forward(self, x: np.ndarray):
+        p = self._params
+        z1 = x @ p["W1"] + p["b1"]
+        a1 = np.maximum(0.0, z1)
+        z2 = a1 @ p["W2"] + p["b2"]
+        a2 = np.maximum(0.0, z2)
+        out = (a2 @ p["W3"] + p["b3"]).ravel()
+        return z1, a1, z2, a2, out
+
+    def fit(self, df: pd.DataFrame):
+        self._hourly.fit(df)
+        hours = df["hour"].to_numpy(dtype=float)
+        x_raw = self._build_x(df, hours)
+        self._mu = x_raw.mean(axis=0)
+        self._sd = np.where(x_raw.std(axis=0) > 1e-6, x_raw.std(axis=0), 1.0)
+        x = (x_raw - self._mu) / self._sd
+        y = df["wait_min"].to_numpy(dtype=float)
+
+        rng = np.random.default_rng(self.seed)
+        d = x.shape[1]
+        self._params = {
+            "W1": rng.normal(0.0, math.sqrt(2.0 / d), size=(d, self.h1)),
+            "b1": np.zeros(self.h1),
+            "W2": rng.normal(0.0, math.sqrt(2.0 / self.h1), size=(self.h1, self.h2)),
+            "b2": np.zeros(self.h2),
+            "W3": rng.normal(0.0, math.sqrt(2.0 / self.h2), size=(self.h2, 1)),
+            "b3": np.array([float(np.mean(y))]),
+        }
+        m_opt = {k: np.zeros_like(v) for k, v in self._params.items()}
+        v_opt = {k: np.zeros_like(v) for k, v in self._params.items()}
+        b1_adam, b2_adam, eps = 0.9, 0.999, 1e-8
+        step = 0
+        n = len(x)
+
+        for _ in range(self.epochs):
+            perm = rng.permutation(n)
+            for start in range(0, n, self.batch_size):
+                idx = perm[start: start + self.batch_size]
+                xb, yb = x[idx], y[idx]
+                nb = float(len(idx))
+                z1, a1, z2, a2, pred = self._forward(xb)
+                diff = (2.0 / nb) * (pred - yb)[:, None]
+
+                grads = {}
+                grads["W3"] = a2.T @ diff + 2.0 * self.l2 * self._params["W3"]
+                grads["b3"] = diff.sum(axis=0)
+                da2 = diff @ self._params["W3"].T
+                dz2 = da2 * (z2 > 0.0)
+                grads["W2"] = a1.T @ dz2 + 2.0 * self.l2 * self._params["W2"]
+                grads["b2"] = dz2.sum(axis=0)
+                da1 = dz2 @ self._params["W2"].T
+                dz1 = da1 * (z1 > 0.0)
+                grads["W1"] = xb.T @ dz1 + 2.0 * self.l2 * self._params["W1"]
+                grads["b1"] = dz1.sum(axis=0)
+
+                step += 1
+                for k in self._params:
+                    m_opt[k] = b1_adam * m_opt[k] + (1.0 - b1_adam) * grads[k]
+                    v_opt[k] = b2_adam * v_opt[k] + (1.0 - b2_adam) * (grads[k] ** 2)
+                    m_hat = m_opt[k] / (1.0 - b1_adam ** step)
+                    v_hat = v_opt[k] / (1.0 - b2_adam ** step)
+                    self._params[k] -= self.lr * m_hat / (np.sqrt(v_hat) + eps)
+        self._cache = {}
+        return self
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        hours = df["hour"].to_numpy(dtype=float)
+        x_raw = self._build_x(df, hours)
+        x = (x_raw - self._mu) / self._sd
+        _, _, _, _, out = self._forward(x)
+        return np.clip(out, 0.0, 90.0)
+
+    def minutes(self, station, hour: float) -> float:
+        key = (station.id, round(hour % 24.0, 1), self.is_weekend)
+        if key not in self._cache:
+            sockets = getattr(station, "sockets", None)
+            if sockets is None or not np.isfinite(sockets):
+                sockets = 2 if station.dc else 1
+            arr = ([hour], [self.is_weekend], [1 if station.dc else 0], [station.power_kw], [max(1, sockets)])
+            x_raw = self._build_x(arr, np.array([hour], dtype=float))
+            x = (x_raw - self._mu) / self._sd
+            _, _, _, _, out = self._forward(x)
+            self._cache[key] = float(np.clip(out[0], 0.0, 90.0))
+        return self._cache[key]
+
+
+class PyTorchLSTMWaiting:
+    """Opsiyonel gerçek PyTorch LSTM bekleme modeli (`torch` kuruluysa kullanılabilir)."""
+
+    name = "PyTorch LSTM (4-Saat Pencere)"
+
+    def __init__(self, hidden_size: int = 24, epochs: int = 25, lr: float = 0.01, is_weekend: int = 0):
+        try:
+            import torch  # type: ignore  # noqa: F401
+        except ImportError as exc:
+            raise ImportError(
+                "PyTorchLSTMWaiting için 'torch' kurulu olmalıdır: pip install -r requirements-ai.txt"
+            ) from exc
+        self.hidden_size = int(hidden_size)
+        self.epochs = int(epochs)
+        self.lr = float(lr)
+        self.is_weekend = int(is_weekend)
+        self._net = None
+        self._mu = None
+        self._sd = None
+
+    def _make_seq(self, df_or_arrays) -> np.ndarray:
+        if isinstance(df_or_arrays, pd.DataFrame):
+            h = df_or_arrays["hour"].to_numpy(dtype=float)
+            we = df_or_arrays["is_weekend"].to_numpy(dtype=float)
+            dc = df_or_arrays["dc"].to_numpy(dtype=float)
+            pw = df_or_arrays["power_kw"].to_numpy(dtype=float)
+            sk = np.maximum(df_or_arrays["sockets"].to_numpy(dtype=float), 1.0)
+        else:
+            h, we, dc, pw, sk = (np.asarray(x, dtype=float) for x in df_or_arrays)
+        steps = []
+        for delta in (3.0, 2.0, 1.0, 0.0):
+            steps.append(extract_features((h - delta, we, dc, pw, sk)))
+        return np.stack(steps, axis=1)  # (N, 4, 12)
+
+    def fit(self, df: pd.DataFrame):
+        import torch  # type: ignore
+        import torch.nn as nn  # type: ignore
+
+        torch.manual_seed(42)
+        seq = self._make_seq(df)
+        self._mu = seq.mean(axis=(0, 1), keepdims=True)
+        self._sd = np.where(seq.std(axis=(0, 1), keepdims=True) > 1e-6, seq.std(axis=(0, 1), keepdims=True), 1.0)
+        x = torch.tensor((seq - self._mu) / self._sd, dtype=torch.float32)
+        y = torch.tensor(df["wait_min"].to_numpy(dtype=np.float32)[:, None])
+
+        class _Model(nn.Module):
+            def __init__(self, in_dim, hid):
+                super().__init__()
+                self.lstm = nn.LSTM(in_dim, hid, batch_first=True)
+                self.head = nn.Linear(hid, 1)
+
+            def forward(self, t):
+                out, _ = self.lstm(t)
+                return self.head(out[:, -1, :])
+
+        self._net = _Model(seq.shape[2], self.hidden_size)
+        opt = torch.optim.Adam(self._net.parameters(), lr=self.lr)
+        loss_fn = nn.MSELoss()
+        self._net.train()
+        for _ in range(self.epochs):
+            opt.zero_grad()
+            loss = loss_fn(self._net(x), y)
+            loss.backward()
+            opt.step()
+        self._net.eval()
+        return self
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        import torch  # type: ignore
+
+        seq = self._make_seq(df)
+        x = torch.tensor((seq - self._mu) / self._sd, dtype=torch.float32)
+        with torch.no_grad():
+            out = self._net(x).numpy().ravel()
+        return np.clip(out, 0.0, 90.0)
+
+    def minutes(self, station, hour: float) -> float:
+        import torch  # type: ignore
+
+        sockets = getattr(station, "sockets", None) or (2 if station.dc else 1)
+        seq = self._make_seq(([hour], [self.is_weekend], [1 if station.dc else 0], [station.power_kw], [max(1, sockets)]))
+        x = torch.tensor((seq - self._mu) / self._sd, dtype=torch.float32)
+        with torch.no_grad():
+            val = float(self._net(x).item())
+        return float(np.clip(val, 0.0, 90.0))
+
