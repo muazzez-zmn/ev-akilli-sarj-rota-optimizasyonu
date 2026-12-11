@@ -47,19 +47,30 @@
    <aside class="panel">
     <div class="panel-head">
      <h2>Yolculuk Ayarları</h2>
-     <span class="tag">PLANLAYICI v4</span>
+     <span class="tag">81 İL · 6.480 ROTA</span>
     </div>
 
-    <div class="section-mini">Rota ve Araç</div>
-    <div class="field">
-     <label for="scenario">ROTA SENARYOSU</label>
-     <select class="control" id="scenario"></select>
+    <div class="section-mini">Türkiye Geneli Rota (81 İl)</div>
+    <select id="scenario" style="display:none" aria-hidden="true"></select>
+    <div class="route-picker">
+     <div class="field" style="margin:0"><label for="origin-city">NEREDEN (81 İL)</label><select class="control" id="origin-city"></select></div>
+     <button type="button" class="swap-btn" id="swap-cities" title="Yönü değiştir">⇄</button>
+     <div class="field" style="margin:0"><label for="dest-city">NEREYE (81 İL)</label><select class="control" id="dest-city"></select></div>
     </div>
-    <div class="two" id="custom-cities" style="display:none">
-     <div class="field"><label for="origin-city">BAŞLANGIÇ (81 İL)</label><select class="control" id="origin-city"></select></div>
-     <div class="field"><label for="dest-city">VARIŞ (81 İL)</label><select class="control" id="dest-city"></select></div>
+    <div class="route-status-line" id="corridor-mode-badge">✦ OSRM + 3B DEM + 4.876 OSM POI</div>
+    <div class="quick-routes" id="quick-routes">
+     <button type="button" class="qroute" data-from="İstanbul" data-to="Ankara">İstanbul → Ankara</button>
+     <button type="button" class="qroute" data-from="İstanbul" data-to="İzmir">İstanbul → İzmir</button>
+     <button type="button" class="qroute active" data-from="Ankara" data-to="Antalya">Ankara → Antalya</button>
+     <button type="button" class="qroute" data-from="Bursa" data-to="Ankara">Bursa → Ankara</button>
+     <button type="button" class="qroute" data-from="İstanbul" data-to="Samsun">İstanbul → Samsun</button>
+     <button type="button" class="qroute" data-from="İstanbul" data-to="Trabzon">İstanbul → Trabzon</button>
+     <button type="button" class="qroute" data-from="Ankara" data-to="Gaziantep">Ankara → Gaziantep</button>
+     <button type="button" class="qroute" data-from="İzmir" data-to="Antalya">İzmir → Antalya</button>
+     <button type="button" class="qroute" data-from="İstanbul" data-to="Adana">İstanbul → Adana</button>
+     <button type="button" class="qroute" data-from="Edirne" data-to="Van">Edirne → Van</button>
     </div>
-    <div class="field">
+    <div class="field" style="margin-top:10px">
      <label for="vehicle">ARAÇ MODELİ (9 GERÇEK TR EV + PROFİL)</label>
      <select class="control" id="vehicle"></select>
     </div>

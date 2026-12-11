@@ -12,6 +12,30 @@ const LABELS = {
   'ankara-antalya': 'Ankara → Antalya',
   'bursa-ankara': 'Bursa → Ankara',
 };
+const BENCHMARK_PAIRS = {
+  'İstanbul|Ankara': 'istanbul-ankara',
+  'İstanbul|İzmir': 'istanbul-izmir',
+  'Ankara|Antalya': 'ankara-antalya',
+  'Bursa|Ankara': 'bursa-ankara',
+};
+const SCENARIO_TO_CITIES = {
+  'istanbul-ankara': ['İstanbul', 'Ankara'],
+  'istanbul-izmir': ['İstanbul', 'İzmir'],
+  'ankara-antalya': ['Ankara', 'Antalya'],
+  'bursa-ankara': ['Bursa', 'Ankara'],
+};
+
+function syncCitySelection() {
+  const o = $('origin-city').value, d = $('dest-city').value;
+  const bench = BENCHMARK_PAIRS[o + '|' + d];
+  $('scenario').value = bench || '__custom__';
+  $('corridor-mode-badge').textContent = bench
+    ? '✦ OSRM + 3B DEM + 4.876 OSM POI (Yüksek Çözünürlük)'
+    : '✦ Canlı OSRM + 81-İl Dinamik Türkiye Ağı (' + o + ' → ' + d + ')';
+  document.querySelectorAll('.qroute').forEach(b => {
+    b.classList.toggle('active', b.dataset.from === o && b.dataset.to === d);
+  });
+}
 
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({
@@ -383,7 +407,13 @@ function render(data) {
 
 /* ---------------- API CALLS ---------------- */
 async function calculate() {
+  syncCitySelection();
   const [h, m] = $('hour').value.split(':').map(Number);
+  const originCity = $('origin-city').value, destCity = $('dest-city').value;
+  if (originCity && destCity && originCity === destCity) {
+    notify('Başlangıç ve varış ili farklı olmalıdır.');
+    return;
+  }
   lastPayload = {
     scenario: $('scenario').value,
     vehicle: $('vehicle').value,
@@ -400,8 +430,9 @@ async function calculate() {
   };
   const isCustom = $('scenario').value === '__custom__';
   if (isCustom) {
-    lastPayload.origin_city = $('origin-city').value;
-    lastPayload.dest_city = $('dest-city').value;
+    lastPayload.origin_city = originCity;
+    lastPayload.dest_city = destCity;
+    lastPayload.use_osrm = true;
   }
   const b = $('submit');
   b.disabled = true; b.textContent = 'Hesaplanıyor…';
@@ -769,11 +800,13 @@ async function runNLU() {
     if (isOod) return;
 
     const s = d.slots || {};
-    if (s.scenario) {
-      $('scenario').value = s.scenario; $('custom-cities').style.display = 'none';
+    if (s.scenario && SCENARIO_TO_CITIES[s.scenario]) {
+      const [co, cd] = SCENARIO_TO_CITIES[s.scenario];
+      $('origin-city').value = co; $('dest-city').value = cd;
+      syncCitySelection();
     } else if (s.origin_city && s.dest_city) {
-      $('scenario').value = '__custom__'; $('custom-cities').style.display = 'grid';
       $('origin-city').value = s.origin_city; $('dest-city').value = s.dest_city;
+      syncCitySelection();
     }
     if (s.vehicle) $('vehicle').value = s.vehicle;
     if (s.soc != null) { $('soc').value = Math.round(s.soc / 5) * 5; syncSocGauge(); }
@@ -851,8 +884,9 @@ async function boot() {
     const cityOpts = (cfg.cities || []).map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
     $('origin-city').innerHTML = cityOpts;
     $('dest-city').innerHTML = cityOpts;
-    if ((cfg.cities || []).includes('İstanbul')) $('origin-city').value = 'İstanbul';
-    if ((cfg.cities || []).includes('Samsun')) $('dest-city').value = 'Samsun';
+    if ((cfg.cities || []).includes('Ankara')) $('origin-city').value = 'Ankara';
+    if ((cfg.cities || []).includes('Antalya')) $('dest-city').value = 'Antalya';
+    syncCitySelection();
 
     $('vehicle').innerHTML = cfg.profiles.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
     if (cfg.profiles.some(p => p.id === 'togg_t10x_v2')) $('vehicle').value = 'togg_t10x_v2';
@@ -884,11 +918,22 @@ $('theme-toggle').addEventListener('click', () => {
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('fit-map-btn').addEventListener('click', () => { if (routeLayer && map) map.fitBounds(routeLayer.getBounds().pad(0.14)); });
-$('scenario').addEventListener('change', () => {
-  $('custom-cities').style.display = $('scenario').value === '__custom__' ? 'grid' : 'none';
-  loadWaitProfile();
-  loadHazards();
+$('origin-city').addEventListener('change', () => {
+  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
 });
+$('dest-city').addEventListener('change', () => {
+  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+});
+$('swap-cities').addEventListener('click', () => {
+  const o = $('origin-city').value, d = $('dest-city').value;
+  $('origin-city').value = d; $('dest-city').value = o;
+  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+});
+document.querySelectorAll('.qroute').forEach(b => b.addEventListener('click', () => {
+  $('origin-city').value = b.dataset.from;
+  $('dest-city').value = b.dataset.to;
+  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+}));
 $('soc').addEventListener('input', syncSocGauge);
 $('rdi').addEventListener('input', () => { detectedSpeedLimit = null; syncRdiLabel(); });
 $('submit').addEventListener('click', calculate);

@@ -89,7 +89,7 @@ a { color: var(--brand); }
   padding: 0 28px;
   position: sticky;
   top: 0;
-  z-index: 1000;
+  z-index: 1500;
   gap: 16px;
 }
 .brand {
@@ -358,6 +358,11 @@ a { color: var(--brand); }
   outline: none;
   transition: border-color 0.16s, box-shadow 0.16s;
 }
+select.control {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .control:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--brand-glow);
@@ -365,6 +370,61 @@ a { color: var(--brand); }
 }
 textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.5; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+
+/* 81-Province Direct Route Picker */
+.route-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+  gap: 6px;
+  align-items: end;
+  margin-bottom: 7px;
+}
+.swap-btn {
+  height: 39px;
+  width: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--brand);
+  font-weight: 800;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  transition: all 0.16s ease;
+}
+.swap-btn:hover {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+  transform: rotate(180deg);
+}
+.route-status-line {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brand);
+  background: var(--brand-soft);
+  padding: 5px 9px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.quick-routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.qroute {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+.qroute:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+.qroute.active { background: var(--brand); border-color: var(--brand); color: #fff; }
 
 .range-line {
   display: flex;
@@ -654,11 +714,11 @@ input[type=range] {
   overflow-x: auto;
 }
 .j-node {
-  min-width: 138px;
+  min-width: 156px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 11px;
-  padding: 9px 11px;
+  padding: 9px 12px;
   flex-shrink: 0;
 }
 .j-node.stop-node { border-color: var(--accent); }
@@ -666,6 +726,7 @@ input[type=range] {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   font-size: 10px;
   font-weight: 700;
   color: var(--muted);

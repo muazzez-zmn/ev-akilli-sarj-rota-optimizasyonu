@@ -211,10 +211,14 @@ def plan_custom():
     waiting_obj, waiting_kind = get_waiting_model(str(payload.get("waiting_model", "ml_nn")))
     temp_c = estimate_corridor_temp(net.meta.get("origin_region", "ic_anadolu"), net.meta.get("dest_region", "ic_anadolu"), month)
     params = Params(arrival_floor=floor, depart_hour=hour, month=month)
-    road_segments = payload.get("road_segments") or []
+    road_segments = list(payload.get("road_segments") or [])
+    scen_slug = net.meta.get("scenario", f"custom:{net.meta.get('origin_name')}-{net.meta.get('dest_name')}")
+    crowd_segs = get_db().active_hazard_segments(scen_slug)
+    if crowd_segs:
+        road_segments.extend(crowd_segs)
     result = plan_trip(
         net, PROFILES[vehicle_key], soc, waiting_obj, params,
-        vot=vot, how=mode, with_baselines=False, vehicle_key=vehicle_key,
+        vot=vot, how=mode, with_baselines=True, vehicle_key=vehicle_key,
         temp_c=temp_c, break_profile=break_profile,
         road_rdi=road_rdi, speed_limit_kmh=speed_limit, road_segments=road_segments, mc_n=40,
     )
@@ -229,6 +233,19 @@ def plan_custom():
         "price": s.price_try_per_kwh, "source": s.source, "data_age_days": s.data_age_days,
         "selected": any(row.get("İstasyon") == s.name for row in stops),
     } for s in net.stations]
+    try:
+        get_db().log_trip(
+            scenario=scen_slug,
+            origin_name=net.meta.get("origin_name", ""),
+            dest_name=net.meta.get("dest_name", ""),
+            vehicle=vehicle_key,
+            mode=mode,
+            chosen=chosen,
+            params={"soc": soc, "month": month, "waiting_model": waiting_kind, "dynamic": True},
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    geom = net.meta.get("route_geometry") or result["path"]
     return jsonify(clean({
         "feasible": True,
         "dynamic": True,
@@ -239,15 +256,31 @@ def plan_custom():
             "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "fee_try", "wear_try", "co2_kg",
             "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability", "break_quality"
         )},
-        "world": {**result["world"], "month": month, "temp_source": "bölgesel iklim", "waiting_model": waiting_kind, "elevation_3d": True},
+        "world": {
+            **result["world"],
+            "month": month,
+            "temp_source": "bölgesel iklim (ERA5 kalibrasyonlu)",
+            "waiting_model": waiting_kind,
+            "elevation_3d": True,
+            "crowdsourced_hazards": len(crowd_segs),
+        },
         "pareto": records(result["pareto"]),
         "stops": stops,
         "stop_recommendations": result.get("stop_recommendations", []),
         "road_markers": result.get("road_markers", []),
         "explanation": explain_pareto_choice(result, mode),
+        "baselines": records(result["baselines"]),
         "path": result["path"],
-        "route_geometry": net.meta.get("route_geometry"),
+        "geometry": geom,
+        "route_geometry": geom,
         "stations": stations,
+        "meta": {
+            "origin": net.meta.get("origin_name"),
+            "destination": net.meta.get("dest_name"),
+            "route_km": net.meta.get("route_km"),
+            "station_count": len(stations),
+            "routing_source": net.meta.get("routing_source"),
+        },
     }))
 
 

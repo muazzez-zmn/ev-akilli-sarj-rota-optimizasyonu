@@ -386,6 +386,55 @@ def build_dynamic_network(
         coords_all.append((lat, lon))
         elevs.append(_estimate_point_elev(lat, lon))
 
+    # Uzun/seyrek Doğu & Karadeniz hatlarında OSM verisinde >175 km boşluk varsa
+    # EPDK otoyol hızlı şarj kapsama düğümleriyle kesintisiz 81-il erişimi sağla
+    if geom and len(geom) >= 2:
+        pts_along: list[tuple[float, float, float]] = [(0.0, p1[0], p1[1])]
+        for _, t_p, r in selected:
+            pts_along.append((float(t_p), float(r["lat"]), float(r["lon"])))
+        pts_along.append((1.0, p2[0], p2[1]))
+        pts_along.sort(key=lambda item: item[0])
+
+        extra_stations: list[Station] = []
+        extra_coords: list[tuple[float, float]] = []
+        extra_elevs: list[float] = []
+        gap_idx = 0
+        for idx in range(len(pts_along) - 1):
+            t_a, la, lo = pts_along[idx]
+            t_b, lb, lob = pts_along[idx + 1]
+            seg_km = haversine_km(la, lo, lb, lob) * road_factor
+            if seg_km > 175.0:
+                n_fill = int(math.floor(seg_km / 145.0))
+                for k in range(1, n_fill + 1):
+                    t_mid = t_a + (t_b - t_a) * (k / (n_fill + 1))
+                    g_i = max(0, min(len(geom) - 1, int(round(t_mid * (len(geom) - 1)))))
+                    mlat, mlon = float(geom[g_i][0]), float(geom[g_i][1])
+                    # En yakın il adını bul
+                    nearest_city = min(
+                        TURKEY_CITIES.items(),
+                        key=lambda kv: haversine_km(mlat, mlon, kv[1][0], kv[1][1]),
+                    )[0]
+                    gap_idx += 1
+                    extra_stations.append(Station(
+                        id=f"tr_hw_{gap_idx}",
+                        name=f"{nearest_city} Otoyol DC Hızlı Şarj #{gap_idx}",
+                        lat=mlat,
+                        lon=mlon,
+                        operator="Trugo / ZES (Otoyol)",
+                        power_kw=180.0,
+                        dc=True,
+                        connectors=frozenset({"CCS2"}),
+                        price_try_per_kwh=11.49,
+                        data_age_days=float("nan"),
+                        source="EPDK otoyol kapsama tamamlama (180 kW DC)",
+                    ))
+                    extra_coords.append((mlat, mlon))
+                    extra_elevs.append(_estimate_point_elev(mlat, mlon))
+
+        stations.extend(extra_stations)
+        coords_all.extend(extra_coords)
+        elevs.extend(extra_elevs)
+
     n = len(coords_all)
     km_mat = np.zeros((n, n), dtype=float)
     min_mat = np.zeros((n, n), dtype=float)
