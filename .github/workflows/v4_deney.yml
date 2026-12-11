@@ -1,0 +1,57 @@
+name: v4 Deneyler ve POI Zenginleştirme
+# Issue #13 & #28: GitHub Actions üzerinden tek tıkla tüm v4 deneylerini (AS4 NLP/Öneri,
+# AS5 YOLO/Fizik, #9 ML Bekleme, #11 Veri Kalitesi Ablasyonu) ve isteğe bağlı OSM POI çekimini çalıştırır.
+on:
+  workflow_dispatch:
+    inputs:
+      fetch_osm_poi:
+        description: "Overpass API'den gerçek OSM POI verilerini de çek (true/false)"
+        default: "false"
+permissions:
+  contents: write
+concurrency:
+  group: v4-deney
+jobs:
+  v4_benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements.txt Pillow
+      - name: Gerçek OSM POI çek (isteğe bağlı)
+        if: github.event.inputs.fetch_osm_poi == 'true'
+        run: python scripts/fetch_poi.py --scenario all --radius-m 1500
+      - name: AS4 — Türkçe ABSA & Mola Öneri deneyleri
+        run: python scripts/eval_nlp_recommender.py
+      - name: AS5 — Dashcam Yol Algılama & Fiziksel Enerji deneyleri
+        run: python scripts/eval_vision_energy.py
+      - name: Issue #9 — ML Bekleme Kestirimi kıyaslaması
+        run: python scripts/eval_waiting_ml.py
+      - name: Issue #11 — Veri Kalitesi Ablasyonu
+        run: python scripts/eval_data_quality.py
+      - name: Özet tabloları Actions özetine yaz
+        run: |
+          {
+            echo "## YolEnerji v4 Deney Sonuçları"
+            cat results/v4_absa_eval.md
+            echo
+            cat results/v4_recommender_eval.md
+            echo
+            cat results/v4_vision_energy.md
+            echo
+            cat results/v4_waiting_ml.md
+            echo
+            cat results/v4_data_quality_ablation.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Sonuçları depoya kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results data/poi || true
+          git commit -m "v4 deney sonuçları (run ${{ github.run_id }})" || echo "Değişiklik yok"
+          git pull --rebase && git push
