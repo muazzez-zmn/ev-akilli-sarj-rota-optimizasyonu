@@ -1,1 +1,1 @@
-"""YolEnerji v2: elektrikli araçlar için şarj duraklı rota optimizasyonu."""
+"""YolEnerji v4: Elektrikli araçlar için çok modlu akıllı rota, Türkçe ABSA mola önerisi, ML bekleme ve YOLO yol algılama."""

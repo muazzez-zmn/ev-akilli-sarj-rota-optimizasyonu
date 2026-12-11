@@ -20,12 +20,27 @@ from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
+from yolenerji.waiting_ml import GBDTWaitingModel, generate_acn_like_sessions
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 app = Flask(__name__, static_folder=str(WEB / "assets"), static_url_path="/assets")
 NETWORK_DIR = ROOT / "data" / "networks"
 _NETWORKS = {}
+_ML_WAITING = None
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB güvenli yükleme sınırı
+
+
+def get_waiting_model(kind: str):
+    """'synthetic' veya 'ml_gbdt' bekleme modelini döndürür (GBDT tek seferde eğitilip önbelleklenir)."""
+    global _ML_WAITING
+    if kind == "ml_gbdt":
+        if _ML_WAITING is None:
+            _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(
+                generate_acn_like_sessions(n_samples=1400, seed=42)
+            )
+        return _ML_WAITING, "ml_gbdt"
+    return SyntheticHourly(), "synthetic"
 
 
 def scenario_names():
@@ -88,6 +103,10 @@ def config():
             for k, v in SAMPLE_SCENES.items()
         ],
         "modes": list(MODES),
+        "waiting_models": [
+            {"id": "synthetic", "label": "Sentetik Saatlik Profil"},
+            {"id": "ml_gbdt", "label": "ML Gradient Boosting (ACN-Data #9)"},
+        ],
         "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",
     })
@@ -125,6 +144,8 @@ def plan():
     break_profile = str(payload.get("break_profile", "dengeli"))
     if break_profile not in BREAK_PROFILES:
         break_profile = "dengeli"
+    waiting_kind = str(payload.get("waiting_model", "synthetic"))
+    waiting_obj, waiting_kind = get_waiting_model(waiting_kind)
 
     net = get_network(name)
     temp_c, temp_source = corridor_temperature(name, month)
@@ -133,7 +154,7 @@ def plan():
         net,
         PROFILES[vehicle_key],
         soc,
-        SyntheticHourly(),
+        waiting_obj,
         params,
         vot=vot,
         how=mode,
@@ -169,7 +190,7 @@ def plan():
             "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "fee_try", "wear_try", "co2_kg",
             "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability", "break_quality"
         )},
-        "world": {**result["world"], "month": month, "temp_source": temp_source},
+        "world": {**result["world"], "month": month, "temp_source": temp_source, "waiting_model": waiting_kind},
         "pareto": records(result["pareto"]),
         "stops": stops,
         "stop_recommendations": result.get("stop_recommendations", []),
@@ -247,7 +268,12 @@ def detect_road():
         return jsonify({"error": str(exc)}), 400
 
     if image_bytes:
-        inspection = detector.inspect_image_bytes(image_bytes)
+        if len(image_bytes) > MAX_IMAGE_BYTES:
+            return jsonify({"error": "Görüntü dosyası 8 MB sınırını aşıyor."}), 400
+        try:
+            inspection = detector.inspect_image_bytes(image_bytes)
+        except Exception:  # noqa: BLE001
+            return jsonify({"error": "Yüklenen dosya geçerli bir PNG/JPG görüntü değil."}), 400
     elif sample_id:
         if sample_id not in SAMPLE_SCENES:
             return jsonify({"error": "Geçersiz örnek sahne kimliği."}), 400
