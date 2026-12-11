@@ -66,6 +66,10 @@
     <div class="field"><label>ZAMAN DEĞERİ (TL/SA)</label><input class="control" id="vot" type="number" min="0" step="50" value="300"></div>
     <div class="field"><label>MOLA PROFİLİ (NLP)</label><select class="control" id="break-profile"></select></div>
    </div>
+   <div class="field"><label>BEKLEME KESTİRİM MODELİ (#9)</label><select class="control" id="waiting-model">
+    <option value="synthetic">Sentetik Saatlik Profil</option>
+    <option value="ml_gbdt">ML Gradient Boosting (ACN-Data GBDT)</option>
+   </select></div>
    <div class="field"><label>ROTA ÖNCELİĞİ</label><select class="control" id="mode">
     <option value="balanced">Dengeli (süre + ücret + yıpranma)</option>
     <option value="comfort">Mola Kalitesi (Konfor · ABSA)</option>
@@ -181,6 +185,7 @@ const $=id=>document.getElementById(id);
 let map,routeLayer,markers=[],currentMode='balanced',lastPayload,lastData,detectedSpeedLimit=null,lastVision=null;
 const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 const labels={'istanbul-ankara':'İstanbul → Ankara','istanbul-izmir':'İstanbul → İzmir','ankara-antalya':'Ankara → Antalya','bursa-ankara':'Bursa → Ankara'};
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function notify(msg){const t=$('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 function fmt(n,d=0){return Number(n||0).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function timeText(min){return Math.floor(min/60)+' sa '+Math.round(min%60)+' dk'}
@@ -193,13 +198,13 @@ function drawMap(data){
   data.stations.forEach(s=>{
     const chosen=s.selected;
     const m=L.circleMarker([s.lat,s.lon],{radius:chosen?8:5,color:'#fff',weight:2,fillColor:chosen?'#f2a338':'#4b9d70',fillOpacity:.95}).addTo(map);
-    m.bindPopup('<b>'+s.name+'</b><br>'+s.operator+' · '+(s.dc?'DC':'AC')+' '+fmt(s.power_kw)+' kW<br>'+s.connectors.join(', ')+'<br>Model fiyatı: '+fmt(s.price,2)+' ₺/kWh<br>Kaynak: '+s.source);
+    m.bindPopup('<b>'+esc(s.name)+'</b><br>'+esc(s.operator)+' · '+(s.dc?'DC':'AC')+' '+fmt(s.power_kw)+' kW<br>'+esc(s.connectors.join(', '))+'<br>Model fiyatı: '+fmt(s.price,2)+' ₺/kWh<br>Kaynak: '+esc(s.source));
     markers.push(m);
   });
   (data.road_markers||[]).forEach(rm=>{
     const col=rm.severity==='yüksek'?'#dc2626':(rm.severity==='orta'?'#d97706':'#0f766e');
     const m=L.circleMarker([rm.lat,rm.lon],{radius:9,color:'#fff',weight:2.5,fillColor:col,fillOpacity:.92}).addTo(map);
-    m.bindPopup('<b>⚠ '+rm.label+'</b><br>Yuvarlanma direnci çarpanı: ×'+fmt(rm.crr_multiplier,2));
+    m.bindPopup('<b>⚠ '+esc(rm.label)+'</b><br>Yuvarlanma direnci çarpanı: ×'+fmt(rm.crr_multiplier,2));
     markers.push(m);
   });
   if(!data.geometry?.length)map.setView([39,35],6);
@@ -211,10 +216,10 @@ function renderStops(data){
   list.innerHTML=data.stops.map((s,i)=>{
     const recBlock=recList[i];
     const pois=(recBlock?.recommendations||[]).map(p=>{
-      const chips=Object.values(p.aspects||{}).map(a=>'<span class="asp-chip">'+a.label.split(' & ')[0]+' <b>%'+a.pct+'</b></span>').join('');
-      return '<div class="poi-card"><div class="poi-head"><span><span class="poi-name">'+p.name+'</span> <span class="poi-cat">'+p.category_label+'</span></span><span class="poi-score">★ %'+p.score_pct+'</span></div><div class="poi-reason">'+p.reason+'</div><div class="asp-mini">'+chips+'</div></div>';
+      const chips=Object.values(p.aspects||{}).map(a=>'<span class="asp-chip">'+esc(a.label.split(' & ')[0])+' <b>%'+a.pct+'</b></span>').join('');
+      return '<div class="poi-card"><div class="poi-head"><span><span class="poi-name">'+esc(p.name)+'</span> <span class="poi-cat">'+esc(p.category_label)+'</span></span><span class="poi-score">★ %'+p.score_pct+'</span></div><div class="poi-reason">'+esc(p.reason)+'</div><div class="asp-mini">'+chips+'</div></div>';
     }).join('');
-    return '<div class="stop"><div class="stop-top"><div class="stop-num">'+(i+1)+'</div><div><div class="stop-name">'+s['İstasyon']+'</div><div class="stop-meta">'+s['Operatör']+' · '+s['Tür']+' '+fmt(s['Güç (kW)'])+' kW · Varış '+s['Varış saati']+' · '+fmt(s['Enerji (kWh)'],1)+' kWh</div><div class="stop-meta">Şarj '+fmt(s['Şarj (dk)'])+' dk · bekleme '+fmt(s['Bekleme (dk)'])+' dk · çıkış %'+fmt(s['Çıkış SoC (%)'])+'</div></div><div class="stop-cost">'+fmt(s['Ücret (TL)'])+' ₺<small>yıpr. '+fmt(s['Yıpranma (TL)'])+' ₺ · '+fmt(s['CO2 (kg)'],1)+' kg CO2</small></div></div>'+(pois?'<div class="poi-strip">'+pois+'</div>':'')+'</div>';
+    return '<div class="stop"><div class="stop-top"><div class="stop-num">'+(i+1)+'</div><div><div class="stop-name">'+esc(s['İstasyon'])+'</div><div class="stop-meta">'+esc(s['Operatör'])+' · '+esc(s['Tür'])+' '+fmt(s['Güç (kW)'])+' kW · Varış '+esc(s['Varış saati'])+' · '+fmt(s['Enerji (kWh)'],1)+' kWh</div><div class="stop-meta">Şarj '+fmt(s['Şarj (dk)'])+' dk · bekleme '+fmt(s['Bekleme (dk)'])+' dk · çıkış %'+fmt(s['Çıkış SoC (%)'])+'</div></div><div class="stop-cost">'+fmt(s['Ücret (TL)'])+' ₺<small>yıpr. '+fmt(s['Yıpranma (TL)'])+' ₺ · '+fmt(s['CO2 (kg)'],1)+' kg CO2</small></div></div>'+(pois?'<div class="poi-strip">'+pois+'</div>':'')+'</div>';
   }).join('');
 }
 function renderChart(rows){
@@ -235,12 +240,12 @@ function renderChart(rows){
 }
 function renderStations(data){
   $('station-count').textContent=data.stations.length+' istasyon';
-  $('station-rows').innerHTML=data.stations.map(s=>'<tr><td><b>'+s.name+'</b>'+(s.selected?' <span class="badge">önerilen</span>':'')+'</td><td>'+s.operator+'</td><td>'+(s.dc?'DC':'AC')+' · '+fmt(s.power_kw)+' kW</td><td>'+s.connectors.join(', ')+'</td><td>'+fmt(s.price,2)+' ₺/kWh</td><td>'+(s.data_age_days==null?'—':fmt(s.data_age_days)+' gün')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">Aday istasyon bulunamadı.</td></tr>';
+  $('station-rows').innerHTML=data.stations.map(s=>'<tr><td><b>'+esc(s.name)+'</b>'+(s.selected?' <span class="badge">önerilen</span>':'')+'</td><td>'+esc(s.operator)+'</td><td>'+(s.dc?'DC':'AC')+' · '+fmt(s.power_kw)+' kW</td><td>'+esc(s.connectors.join(', '))+'</td><td>'+fmt(s.price,2)+' ₺/kWh</td><td>'+(s.data_age_days==null?'—':fmt(s.data_age_days)+' gün')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">Aday istasyon bulunamadı.</td></tr>';
 }
 function renderCompare(data){
   const w=data.world;
   $('world-tag').textContent=MONTHS[w.month-1]+' · '+fmt(w.temp_c,1)+' °C · RDI %'+fmt((w.road_rdi||0)*100);
-  $('compare-rows').innerHTML=(data.baselines||[]).map(b=>'<tr><td><b>'+b['Strateji']+'</b></td><td>'+(b['Süre (dk)']==null?'—':timeText(b['Süre (dk)']))+'</td><td>'+(b['Ücret (TL)']==null?'—':fmt(b['Ücret (TL)'])+' ₺')+'</td><td>'+(b['Yıpranma (TL)']==null?'—':fmt(b['Yıpranma (TL)'])+' ₺')+'</td><td>'+(b['CO2 (kg)']==null?'—':fmt(b['CO2 (kg)'],1)+' kg')+'</td><td>'+(b['Varış SoC (%)']==null?'—':'%'+fmt(b['Varış SoC (%)']))+'</td><td>'+(b['Varış olasılığı (%)']==null?'—':'%'+fmt(b['Varış olasılığı (%)']))+'</td><td>'+(b['Uygulanabilir']?'<span class="badge">güvenli</span>':'<span class="no">'+(b['Not']||'uygulanamaz')+'</span>')+'</td></tr>').join('');
+  $('compare-rows').innerHTML=(data.baselines||[]).map(b=>'<tr><td><b>'+esc(b['Strateji'])+'</b></td><td>'+(b['Süre (dk)']==null?'—':timeText(b['Süre (dk)']))+'</td><td>'+(b['Ücret (TL)']==null?'—':fmt(b['Ücret (TL)'])+' ₺')+'</td><td>'+(b['Yıpranma (TL)']==null?'—':fmt(b['Yıpranma (TL)'])+' ₺')+'</td><td>'+(b['CO2 (kg)']==null?'—':fmt(b['CO2 (kg)'],1)+' kg')+'</td><td>'+(b['Varış SoC (%)']==null?'—':'%'+fmt(b['Varış SoC (%)']))+'</td><td>'+(b['Varış olasılığı (%)']==null?'—':'%'+fmt(b['Varış olasılığı (%)']))+'</td><td>'+(b['Uygulanabilir']?'<span class="badge">güvenli</span>':'<span class="no">'+esc(b['Not']||'uygulanamaz')+'</span>')+'</td></tr>').join('');
 }
 function render(data){
   if(!data.feasible){notify(data.message);$('stops').innerHTML='<div class="empty">'+data.message+'</div>';return}
@@ -266,6 +271,7 @@ async function calculate(){
     scenario:$('scenario').value,vehicle:$('vehicle').value,soc:Number($('soc').value),
     arrival_floor:Number($('floor').value),departure_hour:h+m/60,month:Number($('month').value),
     time_value:Number($('vot').value),mode:currentMode,break_profile:$('break-profile').value,
+    waiting_model:$('waiting-model').value,
     road_rdi:Number($('rdi').value)/100,speed_limit_kmh:detectedSpeedLimit
   };
   const b=$('submit');b.disabled=true;b.textContent='Hesaplanıyor…';
@@ -297,7 +303,7 @@ function renderVision(d){
   $('v-rdi').textContent='%'+d.rdi_pct+' ('+d.risk_level+')';
   $('v-speed').textContent=d.detected_speed_limit_kmh?fmt(d.detected_speed_limit_kmh)+' km/s':'Tespit yok';
   $('v-counts').textContent=d.damage_total+' hasar / '+d.sign_total+' levha';
-  $('v-dets').innerHTML=(d.detections||[]).map(x=>'<span class="det-tag '+(x.kind==='damage'?'dmg':'sgn')+'">'+x.code+' · '+x.label_tr+' (%'+Math.round(x.confidence*100)+')</span>').join('')||'<span class="badge">Temiz yol · Hasar tespit edilmedi</span>';
+  $('v-dets').innerHTML=(d.detections||[]).map(x=>'<span class="det-tag '+(x.kind==='damage'?'dmg':'sgn')+'">'+esc(x.code)+' · '+esc(x.label_tr)+' (%'+Math.round(x.confidence*100)+')</span>').join('')||'<span class="badge">Temiz yol · Hasar tespit edilmedi</span>';
   const imp=d.physics_impact;
   if(imp){
     const signE=imp.delta_kwh>=0?'+':'';const signT=imp.delta_drive_min>=0?'+':'';

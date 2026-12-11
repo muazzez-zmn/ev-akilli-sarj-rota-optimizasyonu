@@ -221,6 +221,35 @@ class MultimodalAPITests(unittest.TestCase):
         self.assertGreaterEqual(len(d["road_markers"]), 1)
         self.assertEqual(len(d["stop_recommendations"]), d["chosen"]["stops"])
 
+    def test_detect_road_rejects_corrupt_image_with_400(self):
+        buf = io.BytesIO(b"bu bir gecerli goruntu dosyasi degildir")
+        r = self.client.post(
+            "/api/detect-road",
+            data={"file": (buf, "bozuk.txt")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("error", r.get_json())
+
+    def test_plan_endpoint_supports_ml_gbdt_waiting_model(self):
+        cfg = self.client.get("/api/config").get_json()
+        self.assertIn("ml_gbdt", [m["id"] for m in cfg["waiting_models"]])
+
+        r = self.client.post("/api/plan", json={
+            "scenario": "istanbul-ankara",
+            "vehicle": "orta",
+            "soc": 75,
+            "departure_hour": 18.0,
+            "month": 7,
+            "mode": "balanced",
+            "waiting_model": "ml_gbdt",
+        })
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertTrue(d["feasible"])
+        self.assertEqual(d["world"]["waiting_model"], "ml_gbdt")
+        self.assertGreaterEqual(d["chosen"]["wait_min"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

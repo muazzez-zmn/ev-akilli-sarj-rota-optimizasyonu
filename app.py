@@ -10,10 +10,12 @@ import streamlit as st
 
 from yolenerji.network import synthetic_corridor
 from yolenerji.planner import corridor_temperature, plan_trip
+from yolenerji.recommender import BREAK_PROFILES
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
+from yolenerji.waiting_ml import GBDTWaitingModel, generate_acn_like_sessions
 
 ROOT = Path(__file__).parent
 st.set_page_config(page_title="YolEnerji", page_icon="⚡", layout="wide")
@@ -44,9 +46,15 @@ with st.sidebar:
     month = st.selectbox("Ay (sıcaklık ve şebeke karbonu)", list(range(1, 13)), index=0,
                          format_func=lambda m: ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
                                                 "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"][m - 1])
-    how = st.radio("Seçim", ["balanced", "fastest", "cheapest", "greenest", "robust"],
-                   format_func={"balanced": "Dengeli", "fastest": "En hızlı", "cheapest": "En ucuz",
-                                "greenest": "En düşük karbon", "robust": "Dayanıklı (yedek istasyonlu)"}.get)
+    how = st.radio("Seçim", ["balanced", "comfort", "fastest", "cheapest", "greenest", "robust"],
+                   format_func={"balanced": "Dengeli", "comfort": "Mola Kalitesi (ABSA)", "fastest": "En hızlı",
+                                "cheapest": "En ucuz", "greenest": "En düşük karbon",
+                                "robust": "Dayanıklı (yedek istasyonlu)"}.get)
+    bprof = st.selectbox("Mola Profili (NLP)", list(BREAK_PROFILES),
+                         format_func=lambda k: BREAK_PROFILES[k]["label"])
+    wkind = st.selectbox("Bekleme Modeli (#9)", ["synthetic", "ml_gbdt"],
+                         format_func={"synthetic": "Sentetik Saatlik", "ml_gbdt": "ML Gradient Boosting (GBDT)"}.get)
+    rdi_pct = st.slider("YOLO Yol Hasarı RDI (%)", 0, 100, 0, 5)
 
 net = network(scen)
 if scen.startswith("SENTETİK"):
@@ -59,10 +67,18 @@ else:
 st.caption("Bekleme süreleri şimdilik SENTETİK saatlik profilden gelir (ACN-Data tabanlı model: issue #9). "
            "Bu bir planlama simülasyonudur; canlı navigasyon, istasyonun çalışır/boş olduğu veya kesin ücret güvencesi değildir.")
 
+@st.cache_resource(show_spinner="ML bekleme modeli eğitiliyor…")
+def ml_waiting():
+    return GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(
+        generate_acn_like_sessions(n_samples=1400, seed=42)
+    )
+
+
 params = Params(arrival_floor=float(floor), depart_hour=float(hour), month=int(month))
 temp_c, temp_src = corridor_temperature(scen, month)
-res = plan_trip(net, PROFILES[vkey], float(soc0), SyntheticHourly(), params, vot=float(vot), how=how,
-                vehicle_key=vkey, temp_c=temp_c)
+wait_model = ml_waiting() if wkind == "ml_gbdt" else SyntheticHourly()
+res = plan_trip(net, PROFILES[vkey], float(soc0), wait_model, params, vot=float(vot), how=how,
+                vehicle_key=vkey, temp_c=temp_c, break_profile=bprof, road_rdi=rdi_pct / 100.0)
 if not res["feasible"]:
     st.error(res["message"])
     st.stop()
@@ -109,8 +125,13 @@ with right:
     st.scatter_chart(res["pareto"], x="Süre (dk)", y="Maliyet (TL)", color="Seçilen", size="CO2 (kg)", height=300)
     st.caption("Her nokta bir Pareto seçeneğidir; maliyet = şarj ücreti + batarya yıpranması, nokta boyutu CO2.")
 
-st.subheader("Şarj durakları ve gerekçeleri")
+st.subheader("Şarj durakları ve kişiselleştirilmiş mola önerileri")
 st.dataframe(res["stops"], use_container_width=True, hide_index=True)
+if res.get("stop_recommendations"):
+    for sr in res["stop_recommendations"]:
+        with st.expander(f"★ {sr['station_name']} ({sr['arrive_clock']} · {sr['break_min']} dk mola)"):
+            for r in sr["recommendations"]:
+                st.markdown(f"- **{r['name']}** (`{r['category_label']}`, skor `%{r['score_pct']}`): {r['reason']}")
 st.subheader("Strateji karşılaştırması (aynı senaryo, aynı değerlendirme modeli)")
 st.dataframe(res["baselines"], use_container_width=True, hide_index=True)
 st.caption("Kalan enerjiye göre düzeltilmiş ücret: varışta tabanın üstünde kalan enerji ücretten düşülür; "

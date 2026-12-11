@@ -10,13 +10,14 @@ Ana SKA: **13** (İklim Eylemi); ilişkili: **7, 9, 11**.
 
 ---
 
-## Araştırma Soruları (AS1 – AS5)
+## Araştırma Soruları (AS1 – AS6)
 
 - **AS1 (Fiziksel Enerji):** Sabit tüketimle yapılan planlar (v2), hız, eğim ve sıcaklığı içeren fiziksel tüketim modeli altında güvenli midir?
 - **AS2 (Karbon & Yıpranma):** Batarya yıpranması ve şebeke karbonu maliyete katıldığında rota ve şarj kararları nasıl değişir?
 - **AS3 (Dayanıklılık):** Yedek istasyon kısıtı, istasyon arızası altında varış olasılığını ne kadar artırır ve bunun süre/maliyet bedeli nedir?
 - **AS4 (Türkçe ABSA & Mola Öneri):** Tümcecik/olumsuzluk duyarlı Türkçe ABSA ve süre/saat uyumlu hibrit sıralama, mola öneri kalitesini (Precision@1, NDCG@3) ne kadar artırır; mola kalitesini Pareto seçimine (`comfort`) katmanın süre/maliyet takası nedir?
 - **AS5 (Yol Algılama & Fizik Köprüsü):** Dashcam görüntülerinden tespit edilen yol hasarı (`RDI`) ve hız levhaları fiziksel enerji modeline aktarıldığında, 4 Türkiye koridorunda enerji tüketimi (yuvarlanma direnci ↑ vs. aerodinamik direnç ↓) ve yolculuk süresi nasıl değişir?
+- **AS6 (ML Bekleme Kestirimi & Veri Kalitesi — Issue #9, #11):** ACN-Data uyumlu makine öğrenmesi (GBDT) bekleme kestirimi baz çizgiye göre hatayı ne kadar azaltır; bayat envanter, eksik güç ve tarife sapması planlamayı nasıl etkiler?
 
 ---
 
@@ -74,6 +75,17 @@ Ayrıntılar: [`results/v4_vision_benchmark.md`](results/v4_vision_benchmark.md)
 
 - **AS5 Bulgusu (Fiziksel Rekabet Etkisi):** Bozuk asfalt yuvarlanma direncini +%18'e kadar artırırken, çukur/levha kaynaklı hız düşüşü (110 → 70 km/s) aerodinamik direnci ($v^2$) belirgin biçimde azaltır. Sonuç olarak direkt sürüş enerjisi ortalama %8,3 azalırken, yolculuk süresi **+44,7 dk** uzar (ve sabit hızda bozuk asfaltta gitme durumunda yuvarlanma direnci tüketimi doğrudan artırır).
 
+### 4. ML Bekleme Kestirimi ve Veri Kalitesi Ablasyonu (AS6 — Issue #9 & #11)
+Ayrıntılar: [`results/v4_waiting_ml.md`](results/v4_waiting_ml.md), [`results/v4_data_quality_ablation.md`](results/v4_data_quality_ablation.md).
+
+| Bekleme Modeli (2000 oturum, zaman sıralı %80/%20) | MAE (dk) | RMSE (dk) | $R^2$ | P90 Hata (dk) |
+|---|---:|---:|---:|---:|
+| Saatlik Ortalama (Baz Çizgi) | 6,32 | 9,05 | 0,483 | 15,95 |
+| Fourier Ridge Regresyon | 4,96 | 6,77 | 0,711 | 11,02 |
+| **Gradient Boosting (GBDT)** | **3,42 (−%46)** | **4,85** | **0,852** | **8,10** |
+
+- **Veri Kalitesi Ablasyonu:** %30 istasyon arızasında (bayat envanter) dengeli planın varış olasılığı **%93,2**'ye inerken dayanıklı plan **%97,1**'de korur; akşam pik saatinde (18:00) sabit 5 dk bekleme varsayımı ML (GBDT) altında ortalama **37,0 dk** yanılır; +%20 tarife artışı yolculuk başına **163,7 TL** maliyet sapması yaratır.
+
 ---
 
 ## Mimari ve Dosya Yapısı
@@ -90,13 +102,20 @@ yolenerji/
   recommender.py                Hibrit şarj molası mekân/turizm öneri motoru ve Mola Kalitesi Skoru
   road_vision.py                YOLOv8 (RDD2022 + TTVS) yol hasarı/levha tespiti + hafif CV geri düşüşü
   road_risk.py                  Yol hasarı (RDI) ve hız levhası → fiziksel enerji/süre ve harita riski
+  waiting_ml.py                 ACN-Data yükleyici + Fourier Ridge / GBDT bekleme kestirim modelleri
   planner.py                    Tüm katmanları birleştiren tek giriş noktası
 scripts/
   fetch_osm.py, fetch_poi.py    OSM istasyon ve istasyon çevresi POI veri çekimi (Overpass API)
   eval_nlp_recommender.py       AS4 nicel deneyleri → results/v4_*_eval.*
   eval_vision_energy.py         AS5 nicel deneyleri → results/v4_vision_*.*
-tests/                          72 birim ve API entegrasyon testi (v3 + v4)
-docs/V4_ISSUES.md               v4 yol haritası (#22–#29)
+  eval_waiting_ml.py            Issue #9 ML bekleme kıyaslaması → results/v4_waiting_ml.*
+  eval_data_quality.py          Issue #11 veri kalitesi ablasyonu → results/v4_data_quality_ablation.*
+tests/                          77 birim ve API entegrasyon testi (v3 + v4)
+docs/
+  V4_ISSUES.md                  v4 yol haritası (#22–#29)
+  TEZ_RAPORU_TASLAK.md          7 bölümlü tam Türkçe bitirme tezi rapor taslağı (#14)
+  kaynakca.bib                  12 akademik kaynağın BibTeX kayıtları
+.github/workflows/v4_deney.yml  Tek tıkla tüm v4 deneylerini ve OSM POI çekimini çalıştıran CI akışı (#13)
 ```
 
 ---
@@ -111,12 +130,14 @@ python api.py                                    # http://127.0.0.1:5000
 # 2. İsteğe bağlı: Gerçek BERTurk ABSA + YOLOv8 RDD2022 ağırlıkları için
 pip install -r requirements-ai.txt
 
-# 3. Tüm testler (72 birim + API entegrasyon testi)
+# 3. Tüm testler (77 birim + API entegrasyon testi)
 python -m unittest discover -s tests -v
 
-# 4. v4 Tez Deneyleri (AS4 & AS5)
+# 4. v4 Tez Deneyleri (AS4, AS5 & AS6)
 python scripts/eval_nlp_recommender.py           # + --berturk --corpus <yol>
 python scripts/eval_vision_energy.py
+python scripts/eval_waiting_ml.py                # + --acn <acn_json_yolu>
+python scripts/eval_data_quality.py
 ```
 
 ---
