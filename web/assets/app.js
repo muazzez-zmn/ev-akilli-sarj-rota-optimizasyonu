@@ -914,7 +914,29 @@ $('theme-toggle').addEventListener('click', () => {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   applyTheme(isDark ? 'light' : 'dark');
 });
-document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+$('menu-toggle').addEventListener('click', () => {
+  const open = $('mobile-drawer').classList.toggle('open');
+  $('menu-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+$('hero-ask-btn').addEventListener('click', () => {
+  $('nlu-bar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('nlu-input').focus();
+});
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  switchTab(b.dataset.tab);
+  $('mobile-drawer').classList.remove('open');
+  $('menu-toggle').setAttribute('aria-expanded', 'false');
+  if (b.closest('.site-footer') || b.closest('.features-section')) {
+    $('planner').scrollIntoView({ behavior: 'smooth' });
+  }
+}));
+document.querySelectorAll('.footer-route').forEach(b => b.addEventListener('click', () => {
+  $('origin-city').value = b.dataset.from;
+  $('dest-city').value = b.dataset.to;
+  switchTab('tab-route');
+  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+  $('planner').scrollIntoView({ behavior: 'smooth' });
+}));
 $('fit-map-btn').addEventListener('click', () => { if (routeLayer && map) map.fitBounds(routeLayer.getBounds().pad(0.14)); });
 $('origin-city').addEventListener('change', () => {
   syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();

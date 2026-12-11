@@ -11,36 +11,74 @@
 </head>
 <body>
 <div class="shell" id="top">
+ <!-- TOP UTILITY / ANNOUNCEMENT BAR -->
+ <div class="promo-bar">
+  <div class="promo-left">
+   <span class="promo-pill">TÜRKİYE EV AĞI</span>
+   <span>81 İl · 6.480+ Şehirlerarası Rota · 4.876 Gerçek Mola Noktası · 9 Güncel TR EV Modeli</span>
+  </div>
+  <div class="promo-right">
+   <a href="/docs" target="_blank" rel="noopener">OpenAPI / Swagger ↗</a>
+   <a href="https://github.com/muazzez-zmn/ev-akilli-sarj-rota-optimizasyonu" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+ </div>
+
+ <!-- MAIN STICKY SITE HEADER -->
  <header class="topbar">
   <a class="brand" href="#top">
    <div class="brand-mark">ϟ</div>
-   <div>YolEnerji v4<small>3B FİZİK · BERTURK NLP · YOLOv8 · LSTM</small></div>
+   <div>YolEnerji v4<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
   </a>
-  <nav class="nav" aria-label="Ana sekmeler">
-   <button class="nav-btn active" data-tab="tab-route">🗺 Rota &amp; Mola</button>
-   <button class="nav-btn" data-tab="tab-nlp">💬 NLP &amp; Yorumlar</button>
-   <button class="nav-btn" data-tab="tab-vision">📷 YOLO &amp; Kitle Haritası</button>
-   <button class="nav-btn" data-tab="tab-xai">📊 XAI, ML &amp; Geçmiş</button>
+  <nav class="nav" aria-label="Ana gezinme">
+   <button class="nav-btn active" data-tab="tab-route">🗺 Rota Planlayıcı</button>
+   <button class="nav-btn" data-tab="tab-nlp">💬 Mola &amp; Yorumlar</button>
+   <button class="nav-btn" data-tab="tab-vision">📷 Yol Hasarı Haritası</button>
+   <button class="nav-btn" data-tab="tab-xai">📊 Analiz &amp; Geçmiş</button>
+   <a class="nav-btn" href="#features">✦ Nasıl Çalışır?</a>
   </nav>
   <div class="top-right">
    <span class="live-pill" id="health-pill"><i class="dot"></i><span id="health-text">Sistem hazır</span></span>
    <a class="docs-link" href="/docs" target="_blank" rel="noopener" title="OpenAPI / Swagger UI">API /docs ↗</a>
    <button class="icon-btn" id="theme-toggle" title="Koyu / Açık EV Kokpit Teması" aria-label="Tema değiştir">🌙</button>
+   <a class="cta-header" href="#planner">⚡ Hemen Planla</a>
+   <button class="hamburger" id="menu-toggle" aria-label="Menüyü aç/kapat" aria-expanded="false">☰</button>
   </div>
  </header>
 
- <main class="page">
-  <div class="hero">
-   <div>
-    <span class="eyebrow">⚡ Çok Modlu Kapalı-Döngü EV Kokpit Platformu</span>
+ <!-- RESPONSIVE MOBILE NAVIGATION DRAWER -->
+ <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobil menü">
+  <button class="nav-btn active" data-tab="tab-route">🗺 Rota Planlayıcı (81 İl)</button>
+  <button class="nav-btn" data-tab="tab-nlp">💬 Mola &amp; Türkçe ABSA Yorumları</button>
+  <button class="nav-btn" data-tab="tab-vision">📷 YOLO Dashcam &amp; Kitle Hasar Haritası</button>
+  <button class="nav-btn" data-tab="tab-xai">📊 XAI What-If, ML Bekleme &amp; Geçmiş</button>
+  <a class="nav-btn" href="#features">✦ Nasıl Çalışır?</a>
+  <a class="nav-btn" href="/docs" target="_blank" rel="noopener">⚙ OpenAPI / Swagger Dokümantasyonu ↗</a>
+ </nav>
+
+ <!-- FULL-BLEED PRODUCT HERO BANNER -->
+ <section class="hero-banner">
+  <div class="hero-inner">
+   <div class="hero" style="margin-bottom:0;display:block">
+    <span class="eyebrow">⚡ 81 İlde Çok Modlu Akıllı EV Seyahat Platformu</span>
     <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
-    <p>3B segment eğimli Pareto optimizasyonu, 81 il dinamik yönlendirme, Türkçe ABSA mola önerisi, YOLOv8 yol hasarı tespiti ve Split-Conformal ML bekleme kestirimi tek arayüzde.</p>
+    <p>Türkiye'nin 81 ili arasında 3B eğim ve sıcaklık duyarlı şarj rotası oluşturun; Türkçe yapay zekâyla en temiz mola tesislerini seçin, yol hasarlarını dashcam ile tespit edip sürücülerle paylaşın.</p>
+    <div class="hero-actions">
+     <a class="cta-header" href="#planner" style="padding:10px 18px;font-size:13px">⚡ Rotanı Şimdi Planla</a>
+     <button type="button" class="secondary" id="hero-ask-btn" style="padding:9px 15px">🎙 Türkçe Asistanla Sor</button>
+     <div class="meta-pill" id="world-badge">◷ v4 Çok Modlu Çekirdek</div>
+     <div class="meta-pill" id="db-pill">🗄 SQLite: —</div>
+    </div>
    </div>
-   <div class="hero-badges">
-    <div class="meta-pill" id="world-badge">◷ v4 Çok Modlu Çekirdek</div>
-    <div class="meta-pill" id="db-pill">🗄 SQLite: —</div>
+   <div class="hero-metrics">
+    <div class="hm-card"><strong>81 İl · 6.480+</strong><span>Dinamik Şehirlerarası EV Rotası</span></div>
+    <div class="hm-card"><strong>4.876 POI</strong><span>Gerçek OSM Mola &amp; Tesis Verisi</span></div>
+    <div class="hm-card"><strong>9 TR EV Modeli</strong><span>Togg T10X, Tesla, BYD, Ioniq 5…</span></div>
+    <div class="hm-card"><strong>4 Yapay Zekâ</strong><span>BERTurk · YOLOv8 · LSTM · NLU</span></div>
    </div>
   </div>
+ </section>
+
+ <main class="page" id="planner">
 
   <div class="layout">
    <!-- SIDEBAR CONTROLS -->
@@ -487,12 +525,103 @@
      </div>
     </div>
 
-    <div class="sub" id="about" style="text-align:center;margin:22px 0 0">
-     YolEnerji v4 · Harita/POI: © OpenStreetMap (ODbL), OSRM · Sıcaklık: ERA5 · Karbon: EPİAŞ + IPCC AR5 · NLP: BERTurk ABSA · CV: YOLOv8s-RDD · Bekleme: City of Boulder (CC0) + Split-Conformal · <a href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
-    </div>
    </section>
   </div>
  </main>
+
+ <!-- HOW IT WORKS / PLATFORM CAPABILITIES SECTION -->
+ <section class="features-section" id="features">
+  <div class="features-head">
+   <span class="eyebrow">✦ Nasıl Çalışır?</span>
+   <h2>Dört Yapay Zekâ ve Fizik Katmanı Tek Kapalı Döngüde</h2>
+   <p>YolEnerji, klasik harita uygulamalarının aksine araç fiziği, batarya sağlığı, mola kalitesi ve gerçek yol yüzeyi algılamasını tek motorda birleştirir.</p>
+  </div>
+  <div class="features-grid">
+   <article class="feat-card">
+    <div class="feat-ico">🔋</div>
+    <h3>3B Fizik &amp; 4-Amaçlı Pareto</h3>
+    <p>Kümülatif tırmanış/rejenerasyon, kış sıcaklığı, batarya C-oranı yıpranması ve şebeke CO₂ salımıyla 81 ilde güvenli şarj durakları planlar.</p>
+    <button type="button" class="feat-link" data-tab="tab-route">Rota Planlayıcıya Git →</button>
+   </article>
+   <article class="feat-card">
+    <div class="feat-ico">☕</div>
+    <h3>Türkçe ABSA Mola Rehberi</h3>
+    <p>İstasyon çevresindeki 4.876 gerçek mekânı temizlik, yemek/kahve, fiyat, servis ve ortam boyutlarında puanlayıp mola sürenize göre önerir.</p>
+    <button type="button" class="feat-link" data-tab="tab-nlp">Mola &amp; Yorumları Aç →</button>
+   </article>
+   <article class="feat-card">
+    <div class="feat-ico">📷</div>
+    <h3>YOLOv8 Yol Hasarı &amp; Kitle Ağı</h3>
+    <p>Dashcam karelerinden çukur/çatlak ve hız levhası tespit eder; yuvarlanma direncini günceller ve tüm sürücüler için kitle haritasına işler.</p>
+    <button type="button" class="feat-link" data-tab="tab-vision">Yol Hasarı Panelini Aç →</button>
+   </article>
+   <article class="feat-card">
+    <div class="feat-ico">📈</div>
+    <h3>Conformal ML &amp; XAI What-If</h3>
+    <p>6.000 gerçek şarj oturumundan [P10, P90] kuyruk belirsizliği üretir ve 5 karşı-olgu senaryosuyla rota kararlarını Türkçe açıklar.</p>
+    <button type="button" class="feat-link" data-tab="tab-xai">Analiz &amp; Geçmişi Aç →</button>
+   </article>
+  </div>
+ </section>
+
+ <!-- PRODUCTION MULTI-COLUMN WEBSITE FOOTER -->
+ <footer class="site-footer" id="about">
+  <div class="footer-main">
+   <div class="footer-brand">
+    <a class="brand" href="#top">
+     <div class="brand-mark">ϟ</div>
+     <div>YolEnerji v4<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
+    </a>
+    <p>Türkiye karayollarında elektrikli araç yolculuklarını güvenli, ekonomik, düşük karbonlu ve konforlu hale getirmek için geliştirilmiş açık kaynaklı çok modlu karar destek platformu.</p>
+    <div class="footer-badges">
+     <span class="badge">✓ 10/10 SHA-256 Veri Bütünlüğü</span>
+     <span class="badge info">OpenAPI 3.0</span>
+    </div>
+   </div>
+
+   <div class="footer-col">
+    <h4>Platform Modülleri</h4>
+    <ul class="footer-links">
+     <li><button type="button" data-tab="tab-route">81-İl EV Rota Planlayıcı</button></li>
+     <li><button type="button" data-tab="tab-nlp">Türkçe ABSA &amp; Mola Yorumları</button></li>
+     <li><button type="button" data-tab="tab-vision">YOLO Dashcam &amp; Kitle Haritası</button></li>
+     <li><button type="button" data-tab="tab-xai">XAI What-If &amp; ML Bekleme</button></li>
+     <li><button type="button" data-tab="tab-xai">SQLite Yolculuk Geçmişi</button></li>
+    </ul>
+   </div>
+
+   <div class="footer-col">
+    <h4>Popüler Türkiye Rotaları</h4>
+    <ul class="footer-links">
+     <li><button type="button" class="footer-route" data-from="İstanbul" data-to="Ankara">İstanbul → Ankara EV Rotası</button></li>
+     <li><button type="button" class="footer-route" data-from="İstanbul" data-to="İzmir">İstanbul → İzmir EV Rotası</button></li>
+     <li><button type="button" class="footer-route" data-from="Ankara" data-to="Antalya">Ankara → Antalya EV Rotası</button></li>
+     <li><button type="button" class="footer-route" data-from="İstanbul" data-to="Trabzon">İstanbul → Trabzon EV Rotası</button></li>
+     <li><button type="button" class="footer-route" data-from="Ankara" data-to="Gaziantep">Ankara → Gaziantep EV Rotası</button></li>
+     <li><button type="button" class="footer-route" data-from="Edirne" data-to="Van">Edirne → Van EV Rotası</button></li>
+    </ul>
+   </div>
+
+   <div class="footer-col">
+    <h4>Geliştiriciler &amp; Veri Kaynakları</h4>
+    <ul class="footer-links">
+     <li><a href="/docs" target="_blank" rel="noopener">Etkileşimli Swagger UI (/docs) ↗</a></li>
+     <li><a href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.0 Şeması (/openapi.json) ↗</a></li>
+     <li><a href="/health" target="_blank" rel="noopener">Servis Sağlık Durumu (/health) ↗</a></li>
+     <li><a href="https://lisans.epdk.gov.tr/epvys-web/faces/pages/lisans/elektrikSarjAgiIsletmeci/sarjIstasyonuOzetSorgula.xhtml" target="_blank" rel="noopener">EPDK Resmî Şarj Ağı Listesi ↗</a></li>
+     <li><a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap &amp; OSRM (ODbL 1.0) ↗</a></li>
+     <li><a href="https://github.com/muazzez-zmn/ev-akilli-sarj-rota-optimizasyonu" target="_blank" rel="noopener">GitHub Açık Kaynak Deposu ↗</a></li>
+    </ul>
+   </div>
+  </div>
+
+  <div class="footer-bottom">
+   <div class="footer-bottom-inner">
+    <span>© 2026 <b>YolEnerji v4</b> · Bilgisayar Mühendisliği Bitirme Projesi · Açık Veri Lisansları: ODbL 1.0 · CC0 · CC BY 4.0</span>
+    <a class="top-btn" href="#top">↑ Yukarı Çık</a>
+   </div>
+  </div>
+ </footer>
 </div>
 
 <div class="toast" id="toast"></div>
