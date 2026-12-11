@@ -9,6 +9,7 @@ import math
 from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
 
+from yolenerji.dynamic_route import TURKEY_CITIES, build_dynamic_network, estimate_corridor_temp
 from yolenerji.energy import BODIES, EnergyModel
 from yolenerji.explain import explain_pareto_choice, run_what_if
 from yolenerji.network import DEST, ORIGIN
@@ -120,7 +121,17 @@ def config():
     scenarios = scenario_names()
     return jsonify({
         "scenarios": scenarios,
-        "profiles": [{"id": key, "name": value.name} for key, value in PROFILES.items()],
+        "cities": sorted(TURKEY_CITIES.keys()),
+        "profiles": [
+            {
+                "id": key,
+                "name": value.name,
+                "usable_kwh": value.usable_kwh,
+                "max_dc_kw": value.max_dc_kw,
+                "consumption_kwh_per_100km": value.consumption_kwh_per_100km,
+            }
+            for key, value in PROFILES.items()
+        ],
         "break_profiles": [{"id": key, "label": val["label"]} for key, val in BREAK_PROFILES.items()],
         "sample_road_scenes": [
             {"id": k, "title": v["title"], "corridor": v["corridor"], "description": v["description"]}
@@ -135,6 +146,98 @@ def config():
         "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",
     })
+
+
+@app.get("/api/cities")
+def cities():
+    """Türkiye 81 il merkezi koordinat ve rakım kataloğu (Issue #33 dinamik rota için)."""
+    return jsonify({
+        "count": len(TURKEY_CITIES),
+        "cities": [
+            {"name": k, "lat": v[0], "lon": v[1], "elev_m": v[2], "region": v[3]}
+            for k, v in sorted(TURKEY_CITIES.items())
+        ],
+    })
+
+
+@app.post("/api/plan-custom")
+def plan_custom():
+    """Türkiye geneli istenen iki il veya GPS koordinatı arasında dinamik EV rota planlama (Issue #33)."""
+    payload = request.get_json(silent=True) or {}
+    vehicle_key = str(payload.get("vehicle", "togg_t10x_v2"))
+    if vehicle_key not in PROFILES:
+        return jsonify({"error": "Araç profili geçersiz."}), 400
+    try:
+        if payload.get("origin_lat") is not None and payload.get("origin_lon") is not None:
+            origin = (float(payload["origin_lat"]), float(payload["origin_lon"]))
+        else:
+            origin = str(payload.get("origin_city", "")).strip()
+        if payload.get("dest_lat") is not None and payload.get("dest_lon") is not None:
+            dest = (float(payload["dest_lat"]), float(payload["dest_lon"]))
+        else:
+            dest = str(payload.get("dest_city", "")).strip()
+        soc = float(payload.get("soc", 80))
+        floor = float(payload.get("arrival_floor", 15))
+        hour = float(payload.get("departure_hour", 9))
+        vot = float(payload.get("time_value", 300))
+        month = int(payload.get("month", 7))
+        road_rdi = float(payload.get("road_rdi", 0.0))
+        raw_limit = payload.get("speed_limit_kmh")
+        speed_limit = None if raw_limit in (None, "", 0, "0") else float(raw_limit)
+        use_osrm = bool(payload.get("use_osrm", False))
+        if not 1 <= soc <= 100 or not 0 <= floor <= 60 or not 0 <= hour < 24 or not 1 <= month <= 12 or not 0 <= road_rdi <= 1:
+            raise ValueError("Parametre aralığı geçersiz.")
+        net = build_dynamic_network(origin, dest, use_osrm=use_osrm)
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    mode = str(payload.get("mode", "balanced"))
+    if mode not in MODES:
+        mode = "balanced"
+    break_profile = str(payload.get("break_profile", "dengeli"))
+    if break_profile not in BREAK_PROFILES:
+        break_profile = "dengeli"
+    waiting_obj, waiting_kind = get_waiting_model(str(payload.get("waiting_model", "ml_nn")))
+    temp_c = estimate_corridor_temp(net.meta.get("origin_region", "ic_anadolu"), net.meta.get("dest_region", "ic_anadolu"), month)
+    params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    road_segments = payload.get("road_segments") or []
+    result = plan_trip(
+        net, PROFILES[vehicle_key], soc, waiting_obj, params,
+        vot=vot, how=mode, with_baselines=False, vehicle_key=vehicle_key,
+        temp_c=temp_c, break_profile=break_profile,
+        road_rdi=road_rdi, speed_limit_kmh=speed_limit, road_segments=road_segments, mc_n=40,
+    )
+    if not result["feasible"]:
+        return jsonify({"feasible": False, "message": result["message"], "stations": [], "corridor_stations": len(net.stations)})
+
+    chosen = result["chosen"]
+    stops = records(result["stops"])
+    stations = [{
+        "id": s.id, "name": s.name, "operator": s.operator, "lat": s.lat, "lon": s.lon,
+        "power_kw": s.power_kw, "dc": s.dc, "connectors": sorted(s.connectors),
+        "price": s.price_try_per_kwh, "source": s.source, "data_age_days": s.data_age_days,
+        "selected": any(row.get("İstasyon") == s.name for row in stops),
+    } for s in net.stations]
+    return jsonify(clean({
+        "feasible": True,
+        "dynamic": True,
+        "origin_name": net.meta.get("origin_name"),
+        "dest_name": net.meta.get("dest_name"),
+        "routing_source": net.meta.get("routing_source"),
+        "chosen": {k: chosen.get(k) for k in (
+            "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "fee_try", "wear_try", "co2_kg",
+            "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability", "break_quality"
+        )},
+        "world": {**result["world"], "month": month, "temp_source": "bölgesel iklim", "waiting_model": waiting_kind, "elevation_3d": True},
+        "pareto": records(result["pareto"]),
+        "stops": stops,
+        "stop_recommendations": result.get("stop_recommendations", []),
+        "road_markers": result.get("road_markers", []),
+        "explanation": explain_pareto_choice(result, mode),
+        "path": result["path"],
+        "route_geometry": net.meta.get("route_geometry"),
+        "stations": stations,
+    }))
 
 
 @app.post("/api/plan")

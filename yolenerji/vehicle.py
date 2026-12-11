@@ -104,9 +104,55 @@ class Vehicle:
         return hours * 60.0 + self.plug_overhead_min, grid_kwh
 
 
-# Jenerik profiller — sınıf temsilcisi, belirli bir marka/model değildir.
+# Jenerik baz çizgi profiller (v2/v3 deney uyumluluğu) + Türkiye pazarı gerçek EV kataloğu (Issue #33).
+# Gerçek araç verileri üretici teknik föyleri ve EV-Database (2025–2026) WLTP / DC şarj eğrilerinden derlenmiştir.
 PROFILES = {
     "kompakt": Vehicle("Kompakt (50 kWh)", usable_kwh=50, consumption_kwh_per_100km=16.0, max_dc_kw=100),
     "orta": Vehicle("Orta (72 kWh)", usable_kwh=72, consumption_kwh_per_100km=18.0, max_dc_kw=150),
     "uzun": Vehicle("Uzun menzil (85 kWh)", usable_kwh=85, consumption_kwh_per_100km=19.0, max_dc_kw=170),
+    "togg_t10x_v1": Vehicle(
+        "Togg T10X V1 Standart (52,4 kWh)",
+        usable_kwh=52.4, consumption_kwh_per_100km=16.7, max_dc_kw=180, max_ac_kw=11.0,
+        curve=((0, 0.78), (15, 1.00), (45, 0.96), (65, 0.72), (80, 0.48), (90, 0.25), (100, 0.08)),
+    ),
+    "togg_t10x_v2": Vehicle(
+        "Togg T10X V2 Uzun Menzil (88,5 kWh)",
+        usable_kwh=88.5, consumption_kwh_per_100km=16.9, max_dc_kw=180, max_ac_kw=11.0,
+        curve=((0, 0.80), (15, 1.00), (50, 0.98), (70, 0.74), (80, 0.52), (90, 0.28), (100, 0.09)),
+    ),
+    "tesla_model_y_rwd": Vehicle(
+        "Tesla Model Y RWD LFP (57,5 kWh)",
+        usable_kwh=57.5, consumption_kwh_per_100km=15.7, max_dc_kw=170, max_ac_kw=11.0,
+        curve=((0, 0.85), (10, 1.00), (35, 0.92), (55, 0.65), (75, 0.45), (90, 0.24), (100, 0.09)),
+    ),
+    "tesla_model_y_lr": Vehicle(
+        "Tesla Model Y Long Range (75,0 kWh)",
+        usable_kwh=75.0, consumption_kwh_per_100km=16.9, max_dc_kw=250, max_ac_kw=11.0,
+        curve=((0, 0.88), (10, 1.00), (30, 0.88), (50, 0.58), (70, 0.36), (80, 0.26), (90, 0.16), (100, 0.06)),
+    ),
+    "byd_atto3": Vehicle(
+        "BYD Atto 3 Blade LFP (60,5 kWh)",
+        usable_kwh=60.5, consumption_kwh_per_100km=15.6, max_dc_kw=88, max_ac_kw=11.0,
+        curve=((0, 0.90), (10, 1.00), (55, 0.96), (75, 0.78), (85, 0.55), (95, 0.25), (100, 0.10)),
+    ),
+    "renault_megane_etech": Vehicle(
+        "Renault Megane E-Tech EV60 (60,0 kWh)",
+        usable_kwh=60.0, consumption_kwh_per_100km=16.1, max_dc_kw=130, max_ac_kw=22.0,
+        curve=((0, 0.85), (15, 1.00), (40, 0.82), (65, 0.56), (80, 0.40), (90, 0.22), (100, 0.08)),
+    ),
+    "hyundai_ioniq5_lr": Vehicle(
+        "Hyundai Ioniq 5 800V LR (77,4 kWh)",
+        usable_kwh=77.4, consumption_kwh_per_100km=17.0, max_dc_kw=233, max_ac_kw=11.0,
+        curve=((0, 0.85), (10, 1.00), (55, 0.96), (75, 0.78), (80, 0.62), (90, 0.22), (100, 0.08)),
+    ),
+    "volvo_ex30_er": Vehicle(
+        "Volvo EX30 Extended Range (64,0 kWh)",
+        usable_kwh=64.0, consumption_kwh_per_100km=17.0, max_dc_kw=153, max_ac_kw=11.0,
+        curve=((0, 0.82), (10, 1.00), (45, 0.90), (65, 0.68), (80, 0.46), (90, 0.25), (100, 0.09)),
+    ),
+    "mg4_comfort": Vehicle(
+        "MG4 Electric Comfort (61,7 kWh)",
+        usable_kwh=61.7, consumption_kwh_per_100km=16.0, max_dc_kw=135, max_ac_kw=11.0,
+        curve=((0, 0.85), (15, 1.00), (55, 0.92), (75, 0.66), (85, 0.42), (95, 0.18), (100, 0.08)),
+    ),
 }

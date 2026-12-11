@@ -50,6 +50,16 @@ BODIES = {
     "kompakt": Body(mass_kg=1700, cda_m2=0.62),
     "orta": Body(mass_kg=2050, cda_m2=0.68),
     "uzun": Body(mass_kg=2250, cda_m2=0.70),
+    # Türkiye pazarı gerçek EV kütle ve aerodinamik parametreleri (Issue #33; sürücü + bagaj +100 kg dahil)
+    "togg_t10x_v1": Body(mass_kg=2050, cda_m2=0.73, crr=0.0092),
+    "togg_t10x_v2": Body(mass_kg=2225, cda_m2=0.73, crr=0.0092),
+    "tesla_model_y_rwd": Body(mass_kg=1985, cda_m2=0.60, crr=0.0085, drive_eff=0.90),
+    "tesla_model_y_lr": Body(mass_kg=2080, cda_m2=0.60, crr=0.0085, drive_eff=0.90),
+    "byd_atto3": Body(mass_kg=1850, cda_m2=0.69, crr=0.0090),
+    "renault_megane_etech": Body(mass_kg=1780, cda_m2=0.66, crr=0.0088),
+    "hyundai_ioniq5_lr": Body(mass_kg=2120, cda_m2=0.74, crr=0.0088, drive_eff=0.89),
+    "volvo_ex30_er": Body(mass_kg=1930, cda_m2=0.65, crr=0.0089),
+    "mg4_comfort": Body(mass_kg=1755, cda_m2=0.64, crr=0.0089),
 }
 
 
@@ -76,7 +86,8 @@ class EnergyModel:
     """Bir ağ, araç ve sıcaklık için kenar tüketim matrisi (kWh) ve SoC kullanımı (yüzde puan)."""
 
     def __init__(self, net, vehicle, body: Body, temp_c: float = T_REF_C, hvac: bool = True,
-                 elevation=None, v_ref_kmh: float = V_REF_KMH, road_conditions=None):
+                 elevation=None, v_ref_kmh: float = V_REF_KMH, road_conditions=None,
+                 ascent_m=None, descent_m=None):
         self.net, self.vehicle, self.body, self.temp_c, self.hvac = net, vehicle, body, float(temp_c), hvac
         self.v_ref = float(v_ref_kmh)
         self.road_conditions = road_conditions
@@ -84,6 +95,14 @@ class EnergyModel:
         self.elev = None if elev is None else np.asarray(elev, dtype=float)
         if self.elev is not None and self.elev.shape != (net.n,):
             raise ValueError("Yükseklik dizisi düğüm sayısıyla uyuşmuyor")
+        asc = ascent_m if ascent_m is not None else net.meta.get("ascent_m")
+        dsc = descent_m if descent_m is not None else net.meta.get("descent_m")
+        self.ascent_m = None if asc is None else np.asarray(asc, dtype=float)
+        self.descent_m = None if dsc is None else np.asarray(dsc, dtype=float)
+        if self.ascent_m is not None and self.ascent_m.shape != (net.n, net.n):
+            raise ValueError("ascent_m matrisi (n, n) boyutunda olmalı")
+        if self.descent_m is not None and self.descent_m.shape != (net.n, net.n):
+            raise ValueError("descent_m matrisi (n, n) boyutunda olmalı")
         self.k = vehicle.consumption_kwh_per_100km / 100.0 / self._flat_kwh_per_km(self.v_ref)
         self.kwh = self._matrix()
         self.soc = 100.0 * self.kwh / vehicle.usable_kwh
@@ -107,7 +126,12 @@ class EnergyModel:
         e = self.k * self._flat_kwh_per_km(v, crr_mult=crr_mult) * km * temperature_factor(self.temp_c)
         if self.hvac:
             e = e + hvac_kw(self.temp_c, self.vehicle.consumption_kwh_per_100km) * eff_minutes / 60.0
-        if self.elev is not None:
+        if self.ascent_m is not None and self.descent_m is not None:
+            # 3D segment bazlı kümülatif tırmanış + iniş rejenerasyonu (Issue #33)
+            e_climb = (self.body.mass_kg * G * np.maximum(self.ascent_m, 0.0) / 3.6e6) / self.body.drive_eff
+            e_regen = (self.body.mass_kg * G * np.maximum(self.descent_m, 0.0) / 3.6e6) * self.body.regen_eff
+            e = e + e_climb - e_regen
+        elif self.elev is not None:
             dh = self.elev[None, :] - self.elev[:, None]                        # v − u
             pot = self.body.mass_kg * G * dh / 3.6e6                             # kWh
             e = e + np.where(dh > 0, pot / self.body.drive_eff, pot * self.body.regen_eff)

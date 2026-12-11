@@ -55,6 +55,10 @@
   <aside class="panel">
    <div class="panel-head"><h2>Yolculuk &amp; Mola Ayarları</h2><span class="tag">PLANLAYICI v4</span></div>
    <div class="field"><label>ROTA SENARYOSU</label><select class="control" id="scenario"></select></div>
+   <div class="two" id="custom-cities" style="display:none">
+    <div class="field"><label>BAŞLANGIÇ İLİ (81 İL)</label><select class="control" id="origin-city"></select></div>
+    <div class="field"><label>VARIŞ İLİ (81 İL)</label><select class="control" id="dest-city"></select></div>
+   </div>
    <div class="field"><label>ARAÇ PROFİLİ</label><select class="control" id="vehicle"></select></div>
    <div class="field"><div class="range-line"><label>BAŞLANGIÇ ŞARJI</label><strong id="soc-label">%80</strong></div><input id="soc" type="range" min="20" max="100" step="5" value="80"></div>
    <div class="two">
@@ -331,10 +335,17 @@ async function calculate(){
     waiting_model:$('waiting-model').value,
     road_rdi:Number($('rdi').value)/100,speed_limit_kmh:detectedSpeedLimit
   };
+  const isCustom=$('scenario').value==='__custom__';
+  if(isCustom){
+    lastPayload.origin_city=$('origin-city').value;
+    lastPayload.dest_city=$('dest-city').value;
+  }
   const b=$('submit');b.disabled=true;b.textContent='Hesaplanıyor…';
   try{
-    const res=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastPayload)});
+    const endpoint=isCustom?'/api/plan-custom':'/api/plan';
+    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastPayload)});
     const data=await res.json();if(!res.ok)throw Error(data.error||'Plan hesaplanamadı');
+    if(isCustom&&!data.meta)data.meta={origin_name:data.origin_name,dest_name:data.dest_name,route_km:data.chosen?data.chosen.km:0};
     render(data);
   }catch(e){notify(e.message);console.error(e)}finally{b.disabled=false;b.innerHTML='⚡ &nbsp; Rotayı &amp; Molaları Hesapla'}
 }
@@ -451,8 +462,13 @@ async function boot(){
   initMap();
   try{
     const r=await fetch('/api/config'),cfg=await r.json();
-    $('scenario').innerHTML=cfg.scenarios.map(s=>'<option value="'+s+'">'+(labels[s]||s)+'</option>').join('');
+    $('scenario').innerHTML=cfg.scenarios.map(s=>'<option value="'+s+'">'+(labels[s]||s)+'</option>').join('')+'<option value="__custom__">Serbest Şehirlerarası (81 İl · Dinamik)</option>';
     if(cfg.default_scenario)$('scenario').value=cfg.default_scenario;
+    const cityOpts=(cfg.cities||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+    $('origin-city').innerHTML=cityOpts;$('dest-city').innerHTML=cityOpts;
+    if((cfg.cities||[]).includes('İstanbul'))$('origin-city').value='İstanbul';
+    if((cfg.cities||[]).includes('Samsun'))$('dest-city').value='Samsun';
+    $('scenario').addEventListener('change',()=>{$('custom-cities').style.display=$('scenario').value==='__custom__'?'grid':'none'});
     $('vehicle').innerHTML=cfg.profiles.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('');
     $('vehicle').value='orta';
     $('break-profile').innerHTML=(cfg.break_profiles||[]).map(b=>'<option value="'+b.id+'">'+b.label+'</option>').join('');
