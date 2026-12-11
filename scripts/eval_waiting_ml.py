@@ -23,6 +23,7 @@ from yolenerji.waiting_ml import (  # noqa: E402
     GBDTWaitingModel,
     HourlyMeanWaiting,
     RidgeFourierWaiting,
+    SequenceMLPWaiting,
     generate_acn_like_sessions,
     load_acn_sessions,
     regression_metrics,
@@ -48,6 +49,7 @@ def run_benchmark(acn_path: str | None = None) -> pd.DataFrame:
     models = [
         HourlyMeanWaiting(),
         RidgeFourierWaiting(alpha=1.0),
+        SequenceMLPWaiting(hidden1=32, hidden2=16, epochs=85, lr=0.015, seed=42),
         GBDTWaitingModel(n_estimators=50, learning_rate=0.10, max_depth=3),
     ]
     rows = []

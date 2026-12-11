@@ -13,6 +13,7 @@ from yolenerji.energy import BODIES, EnergyModel
 from yolenerji.network import DEST, ORIGIN
 from yolenerji.nlp_absa import get_absa_analyzer
 from yolenerji.planner import MODES, corridor_temperature, plan_trip
+from yolenerji.provenance import audit_repository
 from yolenerji.recommender import BREAK_PROFILES
 from yolenerji.road_risk import RoadConditions, apply_road_conditions
 from yolenerji.road_vision import SAMPLE_SCENES, get_road_detector
@@ -20,7 +21,7 @@ from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
-from yolenerji.waiting_ml import GBDTWaitingModel, generate_acn_like_sessions
+from yolenerji.waiting_ml import GBDTWaitingModel, SequenceMLPWaiting, generate_acn_like_sessions
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -28,18 +29,29 @@ app = Flask(__name__, static_folder=str(WEB / "assets"), static_url_path="/asset
 NETWORK_DIR = ROOT / "data" / "networks"
 _NETWORKS = {}
 _ML_WAITING = None
+_NN_WAITING = None
+_ML_DATA = None
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB güvenli yükleme sınırı
 
 
+def _acn_training_data():
+    global _ML_DATA
+    if _ML_DATA is None:
+        _ML_DATA = generate_acn_like_sessions(n_samples=1400, seed=42)
+    return _ML_DATA
+
+
 def get_waiting_model(kind: str):
-    """'synthetic' veya 'ml_gbdt' bekleme modelini döndürür (GBDT tek seferde eğitilip önbelleklenir)."""
-    global _ML_WAITING
+    """'synthetic', 'ml_gbdt' veya 'ml_nn' bekleme modelini döndürür (ML modelleri önbelleklenir)."""
+    global _ML_WAITING, _NN_WAITING
     if kind == "ml_gbdt":
         if _ML_WAITING is None:
-            _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(
-                generate_acn_like_sessions(n_samples=1400, seed=42)
-            )
+            _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(_acn_training_data())
         return _ML_WAITING, "ml_gbdt"
+    if kind == "ml_nn":
+        if _NN_WAITING is None:
+            _NN_WAITING = SequenceMLPWaiting(hidden1=32, hidden2=16, epochs=75, lr=0.015, seed=42).fit(_acn_training_data())
+        return _NN_WAITING, "ml_nn"
     return SyntheticHourly(), "synthetic"
 
 
@@ -106,6 +118,7 @@ def config():
         "waiting_models": [
             {"id": "synthetic", "label": "Sentetik Saatlik Profil"},
             {"id": "ml_gbdt", "label": "ML Gradient Boosting (ACN-Data #9)"},
+            {"id": "ml_nn", "label": "ML Zaman Serisi Sinir Ağı (Lag-MLP #9)"},
         ],
         "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",
@@ -310,6 +323,47 @@ def detect_road():
     out = inspection.to_dict()
     out["physics_impact"] = physics_impact
     return jsonify(clean(out))
+
+
+@app.get("/api/provenance")
+def provenance():
+    """Ortak veri şeması, manifest SHA-256 doğrulaması ve AI arka uç durumu (issue #6)."""
+    return jsonify(clean(audit_repository(ROOT)))
+
+
+@app.get("/api/waiting-profile")
+def waiting_profile():
+    """Seçilen koridordaki temsili DC istasyon için 24 saatlik bekleme eğrisi (Sentetik vs GBDT vs Sinir Ağı)."""
+    scen = str(request.args.get("scenario", ""))
+    if scen not in scenario_names():
+        scen = scenario_names()[0]
+    is_weekend = 1 if str(request.args.get("is_weekend", "0")) in ("1", "true", "True") else 0
+    net = get_network(scen)
+    dc_stations = [s for s in net.stations if s.dc]
+    st = max(dc_stations, key=lambda s: s.power_kw) if dc_stations else net.stations[0]
+
+    syn, _ = get_waiting_model("synthetic")
+    gbdt, _ = get_waiting_model("ml_gbdt")
+    nn, _ = get_waiting_model("ml_nn")
+    old_g_we, old_n_we = gbdt.is_weekend, nn.is_weekend
+    gbdt.is_weekend, nn.is_weekend = is_weekend, is_weekend
+    try:
+        hours = list(range(24))
+        series = {
+            "synthetic": [round(syn.minutes(st, float(h)), 1) for h in hours],
+            "ml_gbdt": [round(gbdt.minutes(st, float(h)), 1) for h in hours],
+            "ml_nn": [round(nn.minutes(st, float(h)), 1) for h in hours],
+        }
+    finally:
+        gbdt.is_weekend, nn.is_weekend = old_g_we, old_n_we
+    return jsonify(clean({
+        "scenario": scen,
+        "station_name": st.name,
+        "station_power_kw": st.power_kw,
+        "is_weekend": bool(is_weekend),
+        "hours": hours,
+        "series": series,
+    }))
 
 
 if __name__ == "__main__":
