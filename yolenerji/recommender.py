@@ -254,8 +254,9 @@ def station_break_scores(
     cache: dict = {}
     scores: dict[str, float] = {}
     for st in net.stations:
+        st_pois = pmap.get(st.id, [])
         recs = recommend_for_stop(
-            pmap.get(st.id, []),
+            st_pois,
             break_min=ref_break_min,
             arrive_hour=ref_hour,
             profile=profile,
@@ -263,7 +264,15 @@ def station_break_scores(
             top_k=2,
             sentiment_cache=cache,
         )
-        scores[st.id] = round(sum(r.score for r in recs) / len(recs), 4) if recs else 0.5
+        if not recs:
+            scores[st.id] = 0.5
+            continue
+        top_mean = sum(r.score for r in recs) / len(recs)
+        walkable = [p for p, d in st_pois if d <= 1.0]
+        cat_div = min(1.0, len({p.category for p in walkable}) / 4.0)
+        density = min(1.0, math.log1p(len(walkable)) / math.log1p(12.0))
+        richness = 0.55 * cat_div + 0.45 * density
+        scores[st.id] = round(max(0.0, min(1.0, 0.80 * top_mean + 0.20 * richness)), 4)
     return scores, pmap, cache
 
 

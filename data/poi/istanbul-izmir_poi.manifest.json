@@ -1,0 +1,12 @@
+{
+  "scenario": "istanbul-izmir",
+  "source": "OpenStreetMap (Overpass API)",
+  "endpoint": "https://api.openstreetmap.org/api/0.6/map.json",
+  "fetched_at": "2026-12-11T07:33:24.763994+00:00",
+  "radius_m": 1200,
+  "clusters_queried": 18,
+  "raw_elements": 15107,
+  "kept_pois": 1247,
+  "sha256": "c63c942153b45b47b1643d73fc9cf9a421135b8420ac211a91842b7927e1d00c",
+  "license": "© OpenStreetMap katkıcıları, ODbL 1.0"
+}

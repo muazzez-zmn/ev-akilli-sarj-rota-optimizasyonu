@@ -1,0 +1,12 @@
+{
+  "scenario": "bursa-ankara",
+  "source": "OpenStreetMap (Overpass API)",
+  "endpoint": "https://overpass.openstreetmap.fr/api/interpreter",
+  "fetched_at": "2026-12-11T07:32:53.482141+00:00",
+  "radius_m": 1200,
+  "clusters_queried": 18,
+  "raw_elements": 754,
+  "kept_pois": 698,
+  "sha256": "aa430d16c574881447516ac2f3e448677a5fd2718710bdeaa594a0c171ee12c9",
+  "license": "© OpenStreetMap katkıcıları, ODbL 1.0"
+}

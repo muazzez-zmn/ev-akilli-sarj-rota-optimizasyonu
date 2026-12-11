@@ -265,5 +265,23 @@ class ComfortModeBridgeTests(unittest.TestCase):
         self.assertIn("yemek_kahve", BREAK_PROFILES)
 
 
+class FetchPOIScriptTests(unittest.TestCase):
+    def test_cluster_stations_and_batch_query(self):
+        from scripts.fetch_poi import build_batch_query, cluster_stations
+
+        stations = [
+            {"lat": 40.7200, "lon": 31.4600, "dc": True, "corridor_km": 1.0},
+            {"lat": 40.7210, "lon": 31.4610, "dc": True, "corridor_km": 2.0},  # < 2.5 km, kümelenmeli
+            {"lat": 40.9000, "lon": 31.8000, "dc": False, "corridor_km": 0.5},
+        ]
+        centers = cluster_stations(stations, min_sep_km=2.5, max_clusters=10)
+        self.assertEqual(len(centers), 2)
+        self.assertAlmostEqual(centers[0][0], 40.7200, places=4)
+        q = build_batch_query(centers, radius_m=1200)
+        self.assertIn("[out:json][timeout:30];", q)
+        self.assertIn("nwr[\"amenity\"", q)
+        self.assertIn("out center;", q)
+
+
 if __name__ == "__main__":
     unittest.main()
