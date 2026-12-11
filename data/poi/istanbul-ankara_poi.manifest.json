@@ -2,11 +2,11 @@
   "scenario": "istanbul-ankara",
   "source": "OpenStreetMap (Overpass API)",
   "endpoint": "https://overpass.openstreetmap.fr/api/interpreter",
-  "fetched_at": "2026-12-11T07:33:07.612262+00:00",
+  "fetched_at": "2026-12-11T07:48:13.727135+00:00",
   "radius_m": 1200,
   "clusters_queried": 18,
   "raw_elements": 2300,
   "kept_pois": 2079,
-  "sha256": "d28615fdff818e633097037779167c699bbcbcf0ddade6937dffffd05b97af21",
+  "sha256": "62b46e4650be58e0d7c012d6aa0159aedc994a717bd0067f54333c92231c3e3d",
   "license": "© OpenStreetMap katkıcıları, ODbL 1.0"
 }

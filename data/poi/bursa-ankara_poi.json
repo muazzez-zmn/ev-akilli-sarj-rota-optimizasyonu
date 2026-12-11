@@ -1,7 +1,7 @@
 {
   "meta": {
     "scenario": "bursa-ankara",
-    "fetched_at": "2026-12-11T07:32:53.482141+00:00",
+    "fetched_at": "2026-12-11T07:47:56.289080+00:00",
     "endpoint": "https://overpass.openstreetmap.fr/api/interpreter",
     "radius_m": 1200,
     "clusters_queried": 18,

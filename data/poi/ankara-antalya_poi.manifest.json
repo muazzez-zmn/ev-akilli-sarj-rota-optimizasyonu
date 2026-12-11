@@ -2,11 +2,11 @@
   "scenario": "ankara-antalya",
   "source": "OpenStreetMap (Overpass API)",
   "endpoint": "https://overpass.openstreetmap.fr/api/interpreter",
-  "fetched_at": "2026-12-11T07:32:39.844624+00:00",
+  "fetched_at": "2026-12-11T07:47:38.981075+00:00",
   "radius_m": 1200,
   "clusters_queried": 17,
   "raw_elements": 956,
   "kept_pois": 852,
-  "sha256": "d87e699339164abfbb4b69a6013f2b5b35c597c1269f15db3d84b32742084d77",
+  "sha256": "9d6d60fa1ebd8b4e8409a8e595591334e8dd2c42e48e24a558a97b2f56e02711",
   "license": "© OpenStreetMap katkıcıları, ODbL 1.0"
 }

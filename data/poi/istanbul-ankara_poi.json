@@ -1,7 +1,7 @@
 {
   "meta": {
     "scenario": "istanbul-ankara",
-    "fetched_at": "2026-12-11T07:33:07.612262+00:00",
+    "fetched_at": "2026-12-11T07:48:13.727135+00:00",
     "endpoint": "https://overpass.openstreetmap.fr/api/interpreter",
     "radius_m": 1200,
     "clusters_queried": 18,
