@@ -167,7 +167,7 @@ def save_pois(pois: Iterable[POI], path: str | Path, meta: dict | None = None) -
             for x in pois
         ],
     }
-    p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    p.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def load_poi_file(path: str | Path) -> list[POI]:

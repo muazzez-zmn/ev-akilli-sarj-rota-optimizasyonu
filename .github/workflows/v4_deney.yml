@@ -1,6 +1,6 @@
 name: v4 Deneyler ve POI Zenginleştirme
 # Issue #13 & #28: GitHub Actions üzerinden tek tıkla tüm v4 deneylerini (AS4 NLP/Öneri,
-# AS5 YOLO/Fizik, #9 ML Bekleme, #11 Veri Kalitesi Ablasyonu) ve isteğe bağlı OSM POI çekimini çalıştırır.
+# AS5 YOLO/Fizik, #9 ML Bekleme, #11 Veri Kalitesi, XAI What-If, NLU) ve isteğe bağlı gerçek OSM POI çekimini çalıştırır.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ jobs:
         run: pip install -r requirements.txt Pillow
       - name: Gerçek OSM POI çek (isteğe bağlı)
         if: github.event.inputs.fetch_osm_poi == 'true'
-        run: python scripts/fetch_poi.py --scenario all --radius-m 1500
+        run: python scripts/fetch_poi.py --scenario all --radius-m 1200
       - name: AS4 — Türkçe ABSA & Mola Öneri deneyleri
         run: python scripts/eval_nlp_recommender.py
       - name: AS5 — Dashcam Yol Algılama & Fiziksel Enerji deneyleri
@@ -34,6 +34,10 @@ jobs:
         run: python scripts/eval_waiting_ml.py
       - name: Issue #11 — Veri Kalitesi Ablasyonu
         run: python scripts/eval_data_quality.py
+      - name: XAI What-If ve Türkçe NLU deneyleri
+        run: |
+          python scripts/eval_xai_whatif.py
+          python scripts/eval_nlu_assistant.py
       - name: Özet tabloları Actions özetine yaz
         run: |
           {
@@ -47,11 +51,19 @@ jobs:
             cat results/v4_waiting_ml.md
             echo
             cat results/v4_data_quality_ablation.md
+            echo
+            cat results/v4_whatif_xai.md
+            echo
+            cat results/v4_nlu_eval.md
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Sonuçları depoya kaydet
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results data/poi || true
-          git commit -m "v4 deney sonuçları (run ${{ github.run_id }})" || echo "Değişiklik yok"
-          git pull --rebase && git push
+          if ! git diff --cached --quiet; then
+            git commit -m "v4 deney sonuçları ve OSM POI (run ${{ github.run_id }})"
+            git pull --rebase && git push
+          else
+            echo "Kaydedilecek yeni değişiklik yok"
+          fi
