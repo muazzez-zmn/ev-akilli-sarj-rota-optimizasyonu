@@ -20,6 +20,8 @@ from .carbon import load_carbon
 from .energy import BODIES, T_REF_C, ConstantEnergy, EnergyModel
 from .evaluate import energy_adjusted_cost, plan_cheapest, plan_shortest_greedy, simulate
 from .network import ORIGIN
+from .nlp_absa import get_absa_analyzer
+from .recommender import BREAK_PROFILES, recommend_for_stop, route_break_quality, station_break_scores
 from .robust import monte_carlo
 from .search import Params, choose, legs, search_relaxed as search, summarize
 from .wear import WearModel
@@ -30,7 +32,7 @@ STRATEGY_LABELS = {
     "c_v2": "(c) v2: sabit tüketim, yıpranma/karbon yok",
     "d_onerilen": "(d) Önerilen (v3)",
 }
-MODES = ("balanced", "fastest", "cheapest", "greenest", "robust")
+MODES = ("balanced", "fastest", "cheapest", "greenest", "robust", "comfort")
 CLIMATE_CSV = Path(__file__).resolve().parents[1] / "data" / "climate" / "monthly_temp.csv"
 UI_EPS = dict(eps_min=2.0, eps_try=10.0, eps_co2=1.0, eps_soc=1.0)  # deneylerle aynı ε değerleri
 
@@ -98,14 +100,47 @@ def _reliability(net, vehicle, soc0, plan, waiting, params, energy, p_fail, n):
             "mean_diversions": mc["mean_diversions"], "p_fail": p_fail, "n": n}
 
 
-def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True,
-              vehicle_key=None, temp_c=T_REF_C, physics=True, carbon_price=0.0, p_fail=0.15, mc_n=200):
-    """Dönüş sözlüğü: pareto, chosen (özet + güvenilirlik), stops, path ([lon,lat]...), baselines, world.
+def _stop_recommendations(label, net, depart_hour, poi_map, profile, analyzer, cache, station_scores, top_k=3):
+    """Seçilen rotadaki her şarj durağı için mola süresine ve varış saatine uygun top-K mekân önerisi."""
+    out, t = [], 0.0
+    for leg in legs(label):
+        if "station" not in leg:
+            t += leg["drive_min"]
+            continue
+        st = net.station(leg["from"])
+        arrive = depart_hour + t / 60.0
+        break_min = leg["wait_min"] + leg["charge_min"]
+        t += break_min + leg["drive_min"]
+        recs = recommend_for_stop(
+            poi_map.get(st.id, []),
+            break_min=break_min,
+            arrive_hour=arrive,
+            profile=profile,
+            analyzer=analyzer,
+            top_k=top_k,
+            sentiment_cache=cache,
+        )
+        out.append({
+            "station_id": st.id,
+            "station_name": st.name,
+            "arrive_clock": _clock(arrive),
+            "break_min": round(break_min, 1),
+            "station_break_quality": round(station_scores.get(st.id, 0.5), 3),
+            "recommendations": [r.to_dict() for r in recs],
+        })
+    return out
 
-    how: 'balanced' | 'fastest' | 'cheapest' | 'greenest' | 'robust' (yedek istasyon kısıtlı, dengeli seçim).
+
+def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="balanced", with_baselines=True,
+              vehicle_key=None, temp_c=T_REF_C, physics=True, carbon_price=0.0, p_fail=0.15, mc_n=200,
+              break_profile="dengeli", absa_backend="lexicon", include_recommendations=True, break_value_try=250.0):
+    """Dönüş sözlüğü: pareto, chosen (özet + güvenilirlik + mola kalitesi), stops, stop_recommendations, path, baselines, world.
+
+    how: 'balanced' | 'fastest' | 'cheapest' | 'greenest' | 'robust' | 'comfort' (mola kalitesi odaklı).
     Maliyet = şarj ücreti + batarya yıpranması (TL). carbon_price (TL/kg CO2) dengeli seçimde kullanılır.
     """
     how = how if how in MODES else "balanced"
+    break_profile = break_profile if break_profile in BREAK_PROFILES else "dengeli"
     world = build_world(net, vehicle, vehicle_key, temp_c, physics)
     p = replace(params, co2_objective=True, backup=(how == "robust"),
                 **{k: max(getattr(params, k), v) for k, v in UI_EPS.items()})
@@ -115,22 +150,45 @@ def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="bala
                                               "'Dengeli' seçeneğini deneyin ya da başlangıç şarjını artırın."}
     if not front:
         return {"feasible": False, "message": "Bu ayarlarla uygulanabilir rota bulunamadı (menzil/istasyon yetersiz)."}
-    best = choose(front, "balanced" if how == "robust" else how, vot, carbon_price)
+
+    analyzer = get_absa_analyzer(absa_backend) if (include_recommendations or how == "comfort") else None
+    station_scores, poi_map, sent_cache = (
+        station_break_scores(net, profile=break_profile, analyzer=analyzer, ref_hour=p.depart_hour)
+        if analyzer is not None else (None, {}, {})
+    )
+    best = choose(
+        front,
+        "balanced" if how == "robust" else how,
+        vot,
+        carbon_price,
+        break_scores=station_scores,
+        net=net,
+        break_value_try=break_value_try,
+    )
     pareto = pd.DataFrame([{
         "Süre (dk)": round(r.time, 1), "Maliyet (TL)": round(r.cost, 1), "Ücret (TL)": round(r.fee, 1),
         "Yıpranma (TL)": round(r.wear, 1), "CO2 (kg)": round(r.co2, 2), "Durak": r.stops,
-        "Varış SoC (%)": round(r.soc, 1), "Seçilen": r is best,
+        "Varış SoC (%)": round(r.soc, 1),
+        "Mola Kalitesi (%)": round(100.0 * route_break_quality(r, net, station_scores), 1) if station_scores else None,
+        "Seçilen": r is best,
         "Rota": " → ".join(summarize(r, net)["route"]),
     } for r in front])
     chosen = summarize(best, net)
     chosen["reliability"] = _reliability(net, vehicle, soc0, chosen["plan"], waiting, p, world["energy"], p_fail, mc_n)
+    chosen["break_quality"] = round(route_break_quality(best, net, station_scores), 3) if station_scores else None
+    stop_recs = (
+        _stop_recommendations(best, net, p.depart_hour, poi_map, break_profile, analyzer, sent_cache, station_scores)
+        if include_recommendations and analyzer is not None else []
+    )
     out = {"feasible": True, "pareto": pareto, "chosen": chosen, "stops": _stop_rows(best, net, p.depart_hour),
-           "path": _path_coords(best, net), "front_labels": front,
+           "stop_recommendations": stop_recs, "path": _path_coords(best, net), "front_labels": front,
            "world": {"temp_c": float(temp_c), "physics": isinstance(world["energy"], EnergyModel),
                      "elevation": net.meta.get("elev_m") is not None,
                      "carbon_source": getattr(world["carbon"], "source", ""),
                      "carbon_hourly": type(world["carbon"]).__name__ == "HourlyCarbon",
-                     "wear_try_per_kwh": world["wear"].base_try_per_kwh, "p_fail": p_fail}}
+                     "wear_try_per_kwh": world["wear"].base_try_per_kwh, "p_fail": p_fail,
+                     "break_profile": break_profile,
+                     "absa_backend": analyzer.name if analyzer is not None else None}}
     if with_baselines:
         p2 = replace(p, co2_objective=False, backup=False)
         cfront = search(net, vehicle, soc0, waiting, p2, energy=ConstantEnergy(net, vehicle))
