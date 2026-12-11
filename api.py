@@ -13,6 +13,7 @@ from yolenerji.energy import BODIES, EnergyModel
 from yolenerji.explain import explain_pareto_choice, run_what_if
 from yolenerji.network import DEST, ORIGIN
 from yolenerji.nlp_absa import get_absa_analyzer
+from yolenerji.nlu_assistant import parse_turkish_query, tool_schema
 from yolenerji.planner import MODES, corridor_temperature, plan_trip
 from yolenerji.provenance import audit_repository
 from yolenerji.recommender import BREAK_PROFILES
@@ -324,6 +325,20 @@ def detect_road():
 
     out = inspection.to_dict()
     out["physics_impact"] = physics_impact
+    return jsonify(clean(out))
+
+
+@app.post("/api/assistant")
+def assistant():
+    """Türkçe doğal dil sorgusunu niyet + yapısal kısıtlara çevirir (v4 #30 Neuro-Symbolic NLU)."""
+    payload = request.get_json(silent=True) or {}
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        return jsonify({"error": "Türkçe sorgu metni boş olamaz."}), 400
+    defaults = payload.get("defaults") if isinstance(payload.get("defaults"), dict) else {}
+    res = parse_turkish_query(query, defaults=defaults)
+    out = res.to_dict()
+    out["tool_schema"] = tool_schema()
     return jsonify(clean(out))
 
 

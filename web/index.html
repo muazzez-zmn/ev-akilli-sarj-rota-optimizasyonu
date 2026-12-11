@@ -89,6 +89,23 @@
   </aside>
 
   <section class="content">
+   <div class="card lab" id="nlu-bar" style="margin-bottom:15px;padding:15px 17px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+     <div><h3 class="card-title" style="font-size:13px">Türkçe Doğal Dil Yolculuk Asistanı (NLU · Niyet &amp; Kısıt Çıkarımı)</h3><div class="sub">Form doldurmak yerine Türkçe yazın; sistem koridor, araç, şarj, saat, mevsim, mola profili ve YOLO yol riskini otomatik çıkarıp uygulasın.</div></div>
+     <span class="tag" id="nlu-intent-tag">NLU HAZIR</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+     <input class="control" id="nlu-input" style="flex:1;min-width:240px" placeholder="Örn: Ocak ayında sabah 7'de İstanbul'dan Ankara'ya %65 şarjla ailece çıkacağız, mola kalitesi yüksek olsun">
+     <button class="secondary" id="nlu-btn" style="height:40px;padding:0 16px">Asistana Sor ⚡</button>
+    </div>
+    <div class="pill-row" style="margin:8px 0 4px">
+     <button class="pill" data-nlu="Ocak ayında sabah 7'de İstanbul'dan Ankara'ya kompakt araçla %65 şarjla ailece çıkacağız, mola kalitesi yüksek olsun">Kış · Aile · Konfor</button>
+     <button class="pill" data-nlu="Ankara'dan Antalya'ya akşam 6'da %75 şarjla en güvenli rotayı bul, yol biraz çukurlu, sinir ağı bekleme kullansın">Toroslar · Güvenli · ML</button>
+     <button class="pill" data-nlu="Bursa'dan Ankara'ya %70 şarjla çıkacağım, başlangıç şarjım %100 olsaydı ne olurdu?">What-If (XAI) Sorgusu</button>
+    </div>
+    <div id="nlu-out" style="display:none;margin-top:8px;font-size:11px;color:#274837"></div>
+   </div>
+
    <div class="stats">
     <div class="card stat"><div class="stat-top">TOPLAM YOLCULUK <span class="stat-icon">◷</span></div><strong id="duration">—</strong><small id="drive-sub">sürüş + duraklar</small></div>
     <div class="card stat"><div class="stat-top">ŞARJ ÜCRETİ <span class="stat-icon">₺</span></div><strong id="cost">—</strong><small id="stop-count">tarife tahmini</small></div>
@@ -449,8 +466,37 @@ async function boot(){
 $('btn-weekday').addEventListener('click',()=>{waitWeekend=false;loadWaitProfile()});
 $('btn-weekend').addEventListener('click',()=>{waitWeekend=true;loadWaitProfile()});
 $('scenario').addEventListener('change',()=>loadWaitProfile());
+async function runNLU(){
+  const q=$('nlu-input').value.trim();if(!q)return;
+  const btn=$('nlu-btn');btn.disabled=true;btn.textContent='Anlaşılıyor…';
+  try{
+    const res=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,defaults:lastPayload||{}})});
+    const d=await res.json();if(!res.ok)throw Error(d.error||'Sorgu anlaşılamadı');
+    $('nlu-intent-tag').textContent='Niyet: '+d.intent+' (%'+Math.round(d.confidence*100)+')';
+    const chips=(d.extracted_keys||[]).map(k=>'<span class="badge">'+esc(d.slot_labels[k]||k)+': '+esc(d.slots[k])+'</span>').join(' ');
+    $('nlu-out').style.display='block';
+    $('nlu-out').innerHTML='<div style="margin-bottom:5px">'+esc(d.reply)+'</div><div style="display:flex;flex-wrap:wrap;gap:5px">'+chips+'</div>';
+    const s=d.slots||{};
+    if(s.scenario)$('scenario').value=s.scenario;
+    if(s.vehicle)$('vehicle').value=s.vehicle;
+    if(s.soc!=null){$('soc').value=Math.round(s.soc/5)*5;$('soc-label').textContent='%'+$('soc').value}
+    if(s.departure_hour!=null){const hh=Math.floor(s.departure_hour),mm=Math.round((s.departure_hour-hh)*60)%60;$('hour').value=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')}
+    if(s.month)$('month').value=String(s.month);
+    if(s.mode){$('mode').value=s.mode;currentMode=s.mode;document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===currentMode))}
+    if(s.break_profile)$('break-profile').value=s.break_profile;
+    if(s.waiting_model)$('waiting-model').value=s.waiting_model;
+    if(s.road_rdi!=null){$('rdi').value=Math.round(s.road_rdi*20)*5;detectedSpeedLimit=s.speed_limit_kmh||null;syncRdiLabel()}
+    if(d.intent==='analyze_review'&&d.review_text){$('review-input').value=d.review_text;await runABSA();$('absa-lab').scrollIntoView({behavior:'smooth'})}
+    else if(d.intent==='detect_road'){await detectSample(d.sample_scene||'bolu_cracks');$('vision-lab').scrollIntoView({behavior:'smooth'})}
+    else if(d.intent==='what_if'){await calculate();await runWhatIf();$('xai-panel').scrollIntoView({behavior:'smooth'})}
+    else{await calculate();loadWaitProfile()}
+  }catch(e){notify(e.message)}finally{btn.disabled=false;btn.textContent='Asistana Sor ⚡'}
+}
 $('export-md-btn').addEventListener('click',exportMarkdownReport);
 $('whatif-btn').addEventListener('click',runWhatIf);
+$('nlu-btn').addEventListener('click',runNLU);
+$('nlu-input').addEventListener('keydown',e=>{if(e.key==='Enter')runNLU()});
+document.querySelectorAll('[data-nlu]').forEach(b=>b.addEventListener('click',()=>{$('nlu-input').value=b.dataset.nlu;runNLU()}));
 $('soc').addEventListener('input',e=>$('soc-label').textContent='%'+e.target.value);
 $('rdi').addEventListener('input',()=>{detectedSpeedLimit=null;syncRdiLabel()});
 $('submit').addEventListener('click',calculate);
