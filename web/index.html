@@ -174,6 +174,16 @@
     </div>
    </div>
 
+   <div class="card lab" id="xai-panel" style="margin-top:14px">
+    <div class="list-head">
+     <div><h3 class="card-title">Açıklanabilir Karar (XAI) &amp; "Ne Olurdu?" (What-If) Analizi (#10, #12)</h3><div class="sub">Seçilen rotanın Pareto gerekçesi ve 5 karşı-olgusal senaryoda (SoC, kalkış saati, mevsim, YOLO yol hasarı, ABSA konfor) somut farklar.</div></div>
+     <button class="secondary" id="whatif-btn">5 Karşı-Olgusal Senaryoyu Çalıştır ⚡</button>
+    </div>
+    <ul id="xai-reasons" style="margin:10px 0 10px 18px;padding:0;font-size:12px;color:#2e463a;line-height:1.6"></ul>
+    <div id="xai-top-rec" class="impact-box" style="display:none;margin-bottom:10px"></div>
+    <div id="xai-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px"></div>
+   </div>
+
    <div class="v4-grid" id="ml-audit">
     <div class="card lab">
      <div class="list-head"><div><h3 class="card-title">24 Saatlik Bekleme Kestirimi (#9 ML Kıyaslama)</h3><div class="sub" id="wait-chart-sub">Koridor DC istasyonu için Sentetik vs. GBDT vs. Zaman Serisi Sinir Ağı (dk).</div></div><div style="display:flex;gap:5px"><button class="pill" id="btn-weekday">Hafta İçi</button><button class="pill" id="btn-weekend">Hafta Sonu</button></div></div>
@@ -277,6 +287,23 @@ function render(data){
   $('absa-backend-tag').textContent=w.absa_backend||'ABSA';
   $('alert-text').textContent=data.meta.station_count+' aday istasyon · Sıcaklık: '+w.temp_source+' · Karbon: '+w.carbon_source+' · ABSA motoru: '+(w.absa_backend||'—')+' · Yol durumu: RDI %'+fmt((w.road_rdi||0)*100)+(w.speed_limit_kmh?' (hız levhası '+fmt(w.speed_limit_kmh)+' km/s)':'')+' (yuvarlanma direnci ×'+fmt(w.crr_multiplier||1,2)+').';
   lastData=data;renderStops(data);renderChart(data.pareto||[]);renderCompare(data);renderStations(data);drawMap(data);
+  $('xai-reasons').innerHTML=(data.explanation||[]).map(r=>'<li>'+esc(r)+'</li>').join('');
+}
+async function runWhatIf(){
+  if(!lastPayload)return;
+  const btn=$('whatif-btn');btn.disabled=true;btn.textContent='5 senaryo hesaplanıyor…';
+  try{
+    const res=await fetch('/api/what-if',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastPayload)});
+    const d=await res.json();if(!res.ok)throw Error(d.error||'What-If hesaplanamadı');
+    if(d.reasons?.length)$('xai-reasons').innerHTML=d.reasons.map(r=>'<li>'+esc(r)+'</li>').join('');
+    if(d.top_recommendation){$('xai-top-rec').style.display='flex';$('xai-top-rec').innerHTML='<span><b>★ Öneri:</b> '+esc(d.top_recommendation)+'</span>'}
+    $('xai-grid').innerHTML=(d.counterfactuals||[]).map(c=>{
+      const dmin=c.delta_min==null?'—':(c.delta_min>0?'+':'')+fmt(c.delta_min)+' dk';
+      const dcost=c.delta_cost_try==null?'—':(c.delta_cost_try>0?'+':'')+fmt(c.delta_cost_try)+' ₺';
+      const cls=c.delta_min!=null&&c.delta_min<=-3?'badge':(c.delta_min!=null&&c.delta_min>=10?'badge bad':'badge warn');
+      return '<div class="poi-card"><div class="poi-head"><span class="poi-name">'+esc(c.label)+'</span><span class="'+cls+'">'+dmin+'</span></div><div class="poi-reason">'+esc(c.insight)+'</div><div class="asp-mini"><span class="asp-chip">Maliyet <b>'+dcost+'</b></span><span class="asp-chip">Durak <b>'+(c.delta_stops==null?'—':(c.delta_stops>0?'+':'')+c.delta_stops)+'</b></span></div></div>';
+    }).join('');
+  }catch(e){notify(e.message)}finally{btn.disabled=false;btn.textContent='5 Karşı-Olgusal Senaryoyu Çalıştır ⚡'}
 }
 async function calculate(){
   const [h,m]=$('hour').value.split(':').map(Number);
@@ -423,6 +450,7 @@ $('btn-weekday').addEventListener('click',()=>{waitWeekend=false;loadWaitProfile
 $('btn-weekend').addEventListener('click',()=>{waitWeekend=true;loadWaitProfile()});
 $('scenario').addEventListener('change',()=>loadWaitProfile());
 $('export-md-btn').addEventListener('click',exportMarkdownReport);
+$('whatif-btn').addEventListener('click',runWhatIf);
 $('soc').addEventListener('input',e=>$('soc-label').textContent='%'+e.target.value);
 $('rdi').addEventListener('input',()=>{detectedSpeedLimit=null;syncRdiLabel()});
 $('submit').addEventListener('click',calculate);
