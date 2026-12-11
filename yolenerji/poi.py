@@ -368,7 +368,14 @@ def synthetic_pois_for_station(station) -> list[POI]:
     # İstasyonlar arasında gerçekçi mola kalitesi farkı (AVM/Outlet vs küçük yol kenarı istasyon)
     weak_station = (seed % 3 == 0) and not is_mall
     pois = []
-    short_label = station.name.split()[0][:18]
+    # Operatör markasını ("ZES", "Trugo", "Eşarj", "SHARZ") tesis adı öneki olarak kullanma
+    op_noise = {"zes", "trugo", "esarj", "eşarj", "sharz", "voltrun", "astor", "tesla", "dc", "ac", "-", "–", "hızlı", "şarj"}
+    clean_tokens = [
+        t.strip(",.-()")
+        for t in station.name.split()
+        if t.strip(",.-()").lower() not in op_noise and not t.strip("#").isdigit()
+    ]
+    short_label = (clean_tokens[0] if clean_tokens else "Otoyol")[:18]
     for rank, idx in enumerate(chosen_idx):
         tpl = _TEMPLATES[idx]
         reviews = tpl["reviews"]
@@ -400,6 +407,25 @@ def synthetic_pois_for_station(station) -> list[POI]:
     return pois
 
 
+_ALL_REAL_POIS_CACHE: dict[str, list[POI]] = {}
+
+
+def _load_all_real_pois(data_dir: str | Path = DEFAULT_POI_DIR) -> list[POI]:
+    key = str(Path(data_dir).resolve())
+    if key not in _ALL_REAL_POIS_CACHE:
+        merged: list[POI] = []
+        seen_ids: set[str] = set()
+        d = Path(data_dir)
+        if d.exists():
+            for fp in sorted(d.glob("*_poi.json")):
+                for p in load_poi_file(fp):
+                    if p.poi_id not in seen_ids:
+                        seen_ids.add(p.poi_id)
+                        merged.append(p)
+        _ALL_REAL_POIS_CACHE[key] = merged
+    return _ALL_REAL_POIS_CACHE[key]
+
+
 def corridor_pois(
     net,
     scenario: str | None = None,
@@ -413,6 +439,8 @@ def corridor_pois(
         candidate = Path(data_dir) / f"{scen}_poi.json"
         if candidate.exists():
             real_pois = load_poi_file(candidate)
+    if not real_pois:
+        real_pois = _load_all_real_pois(data_dir)
 
     by_station: dict[str, list[tuple[POI, float]]] = {}
     for st in net.stations:

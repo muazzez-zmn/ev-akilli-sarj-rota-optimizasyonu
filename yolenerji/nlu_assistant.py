@@ -157,6 +157,10 @@ _INTENT_TRAIN_SEEDS: list[tuple[str, str]] = [
     ("Bana kısa bir aşk şiiri yazar mısın", "out_of_domain"),
     ("Cumhuriyet ne zaman ilan edildi tarih bilgisi ver", "out_of_domain"),
     ("Spotify en çok dinlenen Türkçe şarkılar listesi nedir", "out_of_domain"),
+    ("Merhaba nasılsın iyi günler", "out_of_domain"),
+    ("Selam ne haber günaydın", "out_of_domain"),
+    ("Teşekkür ederim sağ ol", "out_of_domain"),
+    ("Sen kimsin adın ne", "out_of_domain"),
 ]
 
 
@@ -391,13 +395,20 @@ def _extract_cities(low: str, fuzzy: bool = True) -> list[str]:
     return found
 
 
+_ORDERED_CORRIDORS: dict[tuple[str, str], str] = {
+    ("İstanbul", "Ankara"): "istanbul-ankara",
+    ("İstanbul", "İzmir"): "istanbul-izmir",
+    ("Ankara", "Antalya"): "ankara-antalya",
+    ("Bursa", "Ankara"): "bursa-ankara",
+}
+
+
 def _extract_corridor_and_cities(low: str, fuzzy: bool = True) -> tuple[str | None, str | None, str | None]:
     cities = _extract_cities(low, fuzzy=fuzzy)
     if len(cities) >= 2:
         orig, dest = cities[0], cities[1]
-        pair = frozenset({orig, dest})
-        if pair in CORRIDOR_PAIRS:
-            return CORRIDOR_PAIRS[pair], orig, dest
+        if (orig, dest) in _ORDERED_CORRIDORS:
+            return _ORDERED_CORRIDORS[(orig, dest)], orig, dest
         return None, orig, dest
     if len(cities) == 1:
         c = cities[0]

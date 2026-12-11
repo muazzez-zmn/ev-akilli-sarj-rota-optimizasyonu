@@ -344,15 +344,16 @@ def build_dynamic_network(
             if eff_buffer < perp_km <= max(110.0, eff_buffer * 1.8) and 0.01 <= t_proj <= 0.99:
                 candidates.append((perp_km, t_proj, r))
 
-    # DC ve koridora yakın istasyonları önceliklendir, ardından koridor boyunca dengeli seç
+    # DC ve koridora yakın istasyonları önceliklendir, uzun hatlarda arama hızını korumak için dengeli seyrelt
+    eff_max_st = min(max_stations, 16 if route_km > 900.0 else 24)
+    min_spacing_km = 55.0 if route_km > 1100.0 else (28.0 if route_km > 700.0 else 10.0)
     candidates.sort(key=lambda item: (not bool(item[2]["dc"]), item[0]))
     selected = []
     for perp_km, t_proj, r in candidates:
         lat, lon = float(r["lat"]), float(r["lon"])
-        if len(selected) >= max_stations:
+        if len(selected) >= eff_max_st:
             break
-        # Çok yakın (<5 km) aynı tür istasyonları tekilleştirerek grafı hızlı tut
-        if all(haversine_km(lat, lon, float(s[2]["lat"]), float(s[2]["lon"])) >= 5.0 for s in selected):
+        if all(haversine_km(lat, lon, float(s[2]["lat"]), float(s[2]["lon"])) >= min_spacing_km for s in selected):
             selected.append((perp_km, t_proj, r))
     selected.sort(key=lambda item: item[1])
 
@@ -364,8 +365,22 @@ def build_dynamic_network(
         price, matched = price_for(row_dict, tariffs)
         power = r.get("power_kw")
         power_assumed = power is None or not np.isfinite(float(power))
-        pw = (50.0 if bool(r["dc"]) else 22.0) if power_assumed else float(power)
         st_name = str(r["name"]) if pd.notna(r.get("name")) and str(r["name"]).strip() else str(r["station_id"])
+        op_str = str(r.get("operator", "Bilinmiyor"))
+        if power_assumed:
+            low_op = f"{st_name} {op_str}".lower()
+            if not bool(r["dc"]):
+                pw = 22.0
+            elif "supercharger" in low_op or "tesla" in low_op:
+                pw = 250.0
+            elif "trugo" in low_op:
+                pw = 180.0
+            elif any(k in low_op for k in ("zes", "eşarj", "esarj", "astor")):
+                pw = 120.0
+            else:
+                pw = 60.0
+        else:
+            pw = float(power)
         src = f"{r.get('source', 'OpenStreetMap')}; tarife: {matched}"
         if power_assumed:
             src += f"; güç varsayımı: {pw:g} kW"
@@ -375,7 +390,7 @@ def build_dynamic_network(
             name=st_name,
             lat=lat,
             lon=lon,
-            operator=str(r.get("operator", "Bilinmiyor")),
+            operator=op_str,
             power_kw=pw,
             dc=bool(r["dc"]),
             connectors=frozenset(str(r.get("connectors", "CCS2")).split("|")),
@@ -386,7 +401,7 @@ def build_dynamic_network(
         coords_all.append((lat, lon))
         elevs.append(_estimate_point_elev(lat, lon))
 
-    # Uzun/seyrek Doğu & Karadeniz hatlarında OSM verisinde >175 km boşluk varsa
+    # Uzun/seyrek Doğu & Karadeniz hatlarında OSM verisinde >165 km boşluk varsa
     # EPDK otoyol hızlı şarj kapsama düğümleriyle kesintisiz 81-il erişimi sağla
     if geom and len(geom) >= 2:
         pts_along: list[tuple[float, float, float]] = [(0.0, p1[0], p1[1])]
@@ -403,13 +418,12 @@ def build_dynamic_network(
             t_a, la, lo = pts_along[idx]
             t_b, lb, lob = pts_along[idx + 1]
             seg_km = haversine_km(la, lo, lb, lob) * road_factor
-            if seg_km > 175.0:
-                n_fill = int(math.floor(seg_km / 145.0))
+            if seg_km > 165.0:
+                n_fill = int(math.floor(seg_km / 140.0))
                 for k in range(1, n_fill + 1):
                     t_mid = t_a + (t_b - t_a) * (k / (n_fill + 1))
                     g_i = max(0, min(len(geom) - 1, int(round(t_mid * (len(geom) - 1)))))
                     mlat, mlon = float(geom[g_i][0]), float(geom[g_i][1])
-                    # En yakın il adını bul
                     nearest_city = min(
                         TURKEY_CITIES.items(),
                         key=lambda kv: haversine_km(mlat, mlon, kv[1][0], kv[1][1]),

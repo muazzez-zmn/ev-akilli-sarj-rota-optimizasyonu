@@ -97,9 +97,9 @@
     </div>
     <div class="route-status-line" id="corridor-mode-badge">✦ OSRM + 3B DEM + 4.876 OSM POI</div>
     <div class="quick-routes" id="quick-routes">
-     <button type="button" class="qroute" data-from="İstanbul" data-to="Ankara">İstanbul → Ankara</button>
+     <button type="button" class="qroute active" data-from="İstanbul" data-to="Ankara">İstanbul → Ankara</button>
      <button type="button" class="qroute" data-from="İstanbul" data-to="İzmir">İstanbul → İzmir</button>
-     <button type="button" class="qroute active" data-from="Ankara" data-to="Antalya">Ankara → Antalya</button>
+     <button type="button" class="qroute" data-from="Ankara" data-to="Antalya">Ankara → Antalya</button>
      <button type="button" class="qroute" data-from="Bursa" data-to="Ankara">Bursa → Ankara</button>
      <button type="button" class="qroute" data-from="İstanbul" data-to="Samsun">İstanbul → Samsun</button>
      <button type="button" class="qroute" data-from="İstanbul" data-to="Trabzon">İstanbul → Trabzon</button>
@@ -116,10 +116,9 @@
     <div class="field">
      <div class="range-line">
       <label for="soc" style="margin:0">BAŞLANGIÇ BATARYA ŞARJI</label>
-      <strong id="soc-label">%80</strong>
+      <strong id="soc-label" class="badge">🔋 %80</strong>
      </div>
      <input id="soc" type="range" min="20" max="100" step="5" value="80">
-     <div class="bat-gauge"><div class="bat-fill" id="bat-fill" style="width:80%"></div></div>
     </div>
 
     <div class="two">
@@ -243,10 +242,10 @@
 
     <!-- WORKSPACE TAB BAR -->
     <div class="tab-bar" role="tablist">
-     <button class="tab-pill active" data-tab="tab-route">🗺 Harita &amp; Rota Planı <span class="tab-badge" id="badge-stops">0</span></button>
-     <button class="tab-pill" data-tab="tab-nlp">💬 Türkçe ABSA &amp; Yorumlar <span class="tab-badge" id="badge-reviews">0</span></button>
-     <button class="tab-pill" data-tab="tab-vision">📷 YOLO Dashcam &amp; Kitle Hasar <span class="tab-badge" id="badge-hazards">0</span></button>
-     <button class="tab-pill" data-tab="tab-xai">📊 XAI, Conformal ML &amp; Geçmiş <span class="tab-badge" id="badge-trips">0</span></button>
+     <button class="tab-pill active" data-tab="tab-route">🗺 Rota &amp; Harita <span class="tab-badge" id="badge-stops">0</span></button>
+     <button class="tab-pill" data-tab="tab-nlp">💬 ABSA &amp; Yorumlar <span class="tab-badge" id="badge-reviews">0</span></button>
+     <button class="tab-pill" data-tab="tab-vision">📷 YOLO &amp; Hasarlar <span class="tab-badge" id="badge-hazards">0</span></button>
+     <button class="tab-pill" data-tab="tab-xai">📊 XAI, ML &amp; Geçmiş <span class="tab-badge" id="badge-trips">0</span></button>
     </div>
 
     <!-- ================= TAB 1: ROUTE & MAP ================= -->
@@ -436,7 +435,7 @@
        <div class="list-head">
         <div>
          <h3 class="card-title">Kitle Kaynaklı Yol Hasarı Haritası (Kapalı Döngü)</h3>
-         <div class="sub">Kaydedilen hasarlar SQLite veritabanına yazılır ve sonraki tüm sürücülerin `/api/plan` rotalarına otomatik enjekte edilir.</div>
+         <div class="sub">Kaydedilen hasarlar SQLite veritabanına yazılır ve sonraki tüm sürücülerin rota hesaplamalarına otomatik enjekte edilir.</div>
         </div>
         <span class="tag">POST /api/hazards</span>
        </div>
@@ -514,7 +513,7 @@
       <div class="table-head">
        <div>
         <h3 class="card-title">Son Planlanan Yolculuk Geçmişi (SQLite)</h3>
-        <div class="sub">`/api/plan` ile hesaplanan yolculuklar otomatik olarak veritabanında saklanır.</div>
+        <div class="sub">Hesaplanan tüm yolculuklar otomatik olarak SQLite veritabanında saklanır.</div>
        </div>
        <button class="secondary" id="refresh-trips-btn" style="padding:6px 10px;font-size:11px">↻ Yenile</button>
       </div>

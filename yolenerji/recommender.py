@@ -240,6 +240,20 @@ def score_poi_for_stop(
     )
 
 
+def _poi_brand_key(poi: POI) -> str:
+    """Aynı zincirin/markanın (ör. 'Opet' & 'Opet Bolu Merkez', 'BP' & 'BP') tek durakta tekrarlanmasını önler."""
+    raw = (poi.brand or poi.name or "").strip().lower()
+    raw = raw.translate(str.maketrans("çğıöşü", "cgiosu"))
+    tokens = [t for t in raw.replace("-", " ").split() if t]
+    if not tokens:
+        return poi.poi_id
+    # Bilinen zincirlerde ilk kelimeyi anahtar yap; aksi halde ilk 2 kelime
+    chains = {"opet", "bp", "shell", "starbucks", "mcdonalds", "mcdonald's", "burger", "mado", "kahve", "kfc", "popeyes", "migros", "bim", "a101", "sok", "petrol", "total", "aytemiz", "lukoil"}
+    if tokens[0] in chains:
+        return tokens[0]
+    return " ".join(tokens[:2])
+
+
 def recommend_for_stop(
     pois_with_dist: list[tuple[POI, float]],
     break_min: float,
@@ -249,14 +263,28 @@ def recommend_for_stop(
     top_k: int = 3,
     sentiment_cache: dict | None = None,
 ) -> list[Recommendation]:
-    """Bir şarj durağındaki aday mekânları hibrit skora göre sıralayıp ilk `top_k` öneriyi döndürür."""
+    """Bir şarj durağındaki aday mekânları hibrit skora göre sıralayıp benzersiz markalı ilk `top_k` öneriyi döndürür."""
     analyzer = analyzer or LexiconABSA()
     scored = [
         score_poi_for_stop(poi, dist, break_min, arrive_hour, profile, analyzer, sentiment_cache)
         for poi, dist in pois_with_dist
     ]
     scored.sort(key=lambda r: (r.score, r.absa_score, -r.distance_km), reverse=True)
-    return scored[:top_k]
+    picked: list[Recommendation] = []
+    seen_keys: set[str] = set()
+    leftovers: list[Recommendation] = []
+    for rec in scored:
+        key = _poi_brand_key(rec.poi)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            picked.append(rec)
+            if len(picked) >= top_k:
+                break
+        else:
+            leftovers.append(rec)
+    if len(picked) < top_k:
+        picked.extend(leftovers[: top_k - len(picked)])
+    return picked
 
 
 def station_break_scores(

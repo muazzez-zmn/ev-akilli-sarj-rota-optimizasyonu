@@ -97,15 +97,26 @@ function switchTab(tabId) {
   }
 }
 
+function trLower(s) {
+  return String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();
+}
+function activeHazardScenario() {
+  const scen = $('scenario').value;
+  if (scen && scen !== '__custom__') return scen;
+  const o = $('origin-city').value, d = $('dest-city').value;
+  return 'custom:' + trLower(o) + '-' + trLower(d);
+}
+function clearNluBanner() {
+  $('nlu-out').style.display = 'none';
+  $('nlu-intent-tag').textContent = 'NLU HAZIR';
+}
+
 /* ---------------- BATTERY GAUGE ---------------- */
 function syncSocGauge() {
   const v = Number($('soc').value);
-  $('soc-label').textContent = '%' + v;
-  const fill = $('bat-fill');
-  fill.style.width = v + '%';
-  if (v >= 55) fill.style.background = 'linear-gradient(90deg, #10b981, #34d399)';
-  else if (v >= 35) fill.style.background = 'linear-gradient(90deg, #f59e0b, #fbbf24)';
-  else fill.style.background = 'linear-gradient(90deg, #ef4444, #f87171)';
+  const el = $('soc-label');
+  el.textContent = '🔋 %' + v;
+  el.className = 'badge' + (v >= 55 ? '' : (v >= 35 ? ' warn' : ' bad'));
 }
 
 function syncRdiLabel() {
@@ -144,15 +155,20 @@ function drawMap(data) {
     map.fitBounds(routeLayer.getBounds().pad(0.14));
   }
 
-  let stopIdx = 0;
+  const stopOrder = new Map();
+  (data.stops || []).forEach((st, idx) => {
+    if (st['İstasyon'] && !stopOrder.has(st['İstasyon'])) stopOrder.set(st['İstasyon'], idx + 1);
+  });
+
   (data.stations || []).forEach(s => {
-    const chosen = s.selected;
-    if (chosen) stopIdx += 1;
+    const orderNum = stopOrder.get(s.name);
+    const chosen = orderNum != null || s.selected;
     const m = chosen
       ? L.marker([s.lat, s.lon], {
+          zIndexOffset: 600,
           icon: L.divIcon({
             className: '',
-            html: '<div style="width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#fff;font:800 11px Manrope,sans-serif;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.3)">' + stopIdx + '</div>',
+            html: '<div style="width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#fff;font:800 11px Manrope,sans-serif;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)">' + (orderNum || '★') + '</div>',
             iconSize: [24, 24], iconAnchor: [12, 12]
           })
         }).addTo(map)
@@ -160,6 +176,7 @@ function drawMap(data) {
           radius: 5, color: '#fff', weight: 1.8, fillColor: '#10b981', fillOpacity: 0.88
         }).addTo(map);
     m.bindPopup(
+      (orderNum ? '<span class="badge warn">DURAK ' + orderNum + '</span><br>' : '') +
       '<b>' + esc(s.name) + '</b><br>' +
       esc(s.operator) + ' · ' + (s.dc ? 'DC' : 'AC') + ' <b>' + fmt(s.power_kw) + ' kW</b><br>' +
       esc((s.connectors || []).join(', ')) + '<br>' +
@@ -317,10 +334,10 @@ function renderChart(rows) {
     c.addEventListener('mouseenter', () => {
       tip.innerHTML =
         (r['Seçilen'] ? '★ SEÇİLİ · ' : '') +
-        fmt(r['Süre (dk)']) + ' dk · ' + fmt(r['Maliyet (TL)']) + ' ₺<br>' +
+        fmt(r['Süre (dk)']) + ' dk · Toplam ' + fmt(r['Maliyet (TL)']) + ' ₺ (ücret+yıpr.)<br>' +
         fmt(r['CO2 (kg)'], 1) + ' kg CO₂ · Mola %' + fmt(r['Mola Kalitesi (%)']) + ' · ' + r['Durak'] + ' durak';
       tip.style.display = 'block';
-      tip.style.left = Math.min(w - 170, Math.max(4, x - 60)) + 'px';
+      tip.style.left = Math.min(w - 210, Math.max(4, x - 80)) + 'px';
       tip.style.top = Math.max(4, y - 48) + 'px';
     });
     c.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
@@ -358,10 +375,28 @@ function renderCompare(data) {
 }
 
 /* ---------------- MAIN RENDER ---------------- */
+function resetInfeasibleUI(msg) {
+  const routeLabel = lastPayload?.scenario === '__custom__'
+    ? (lastPayload.origin_city + ' → ' + lastPayload.dest_city)
+    : (LABELS[lastPayload?.scenario] || 'Seçili rota');
+  $('route-title').textContent = routeLabel + ' — rota bulunamadı';
+  $('route-distance').textContent = 'Menzil veya başlangıç şarjı yetersiz';
+  ['duration', 'cost', 'wear', 'co2', 'reliab', 'break-q'].forEach(id => { $(id).textContent = '—'; });
+  $('reliab').className = '';
+  $('badge-stops').textContent = '0';
+  $('stop-summary').textContent = '0 durak';
+  $('stops').innerHTML = '<div class="empty">' + esc(msg || 'Uygulanabilir rota bulunamadı.') + '</div>';
+  $('journey-ribbon').innerHTML = '<div class="empty" style="padding:8px;width:100%">' + esc(msg || 'Başlangıç şarjını artırıp tekrar deneyin.') + '</div>';
+  $('plot').innerHTML = '';
+  $('compare-rows').innerHTML = '<tr><td colspan="8" class="empty">Bu ayarlarla uygulanabilir rota bulunamadı.</td></tr>';
+  $('station-rows').innerHTML = '<tr><td colspan="6" class="empty">İstasyon özeti yok.</td></tr>';
+  clearMap();
+}
+
 function render(data) {
   if (!data.feasible) {
     notify(data.message || 'Rota bulunamadı.');
-    $('stops').innerHTML = '<div class="empty">' + esc(data.message || 'Uygulanabilir rota bulunamadı.') + '</div>';
+    resetInfeasibleUI(data.message);
     return;
   }
   const c = data.chosen, w = data.world || {}, rel = c.reliability || {};
@@ -455,10 +490,6 @@ async function calculate() {
 
 async function runWhatIf() {
   if (!lastPayload) return;
-  if (lastPayload.scenario === '__custom__') {
-    notify('What-If analizi 4 ana Türkiye koridorunda çalışır.');
-    return;
-  }
   const btn = $('whatif-btn');
   btn.disabled = true; btn.textContent = '5 senaryo hesaplanıyor…';
   try {
@@ -562,7 +593,10 @@ function renderVision(d) {
   const imp = d.physics_impact;
   if (imp) {
     const signE = imp.delta_kwh >= 0 ? '+' : '', signT = imp.delta_drive_min >= 0 ? '+' : '';
-    $('v-impact-text').innerHTML = '<b>' + esc(imp.scenario) + ' fiziksel etki:</b> crr ×' + fmt(imp.crr_multiplier, 2) + ' · enerji <b>' + signE + fmt(imp.delta_kwh, 2) + ' kWh</b> · sürüş <b>' + signT + fmt(imp.delta_drive_min, 1) + ' dk</b>';
+    const noteE = imp.delta_kwh < 0 ? ' (hız düşüşü aero direnci azalttı)' : ' (bozuk zemin crr artışı)';
+    $('v-impact-text').innerHTML = '<b>' + esc(imp.scenario) + ' fiziksel etki:</b> crr ×' + fmt(imp.crr_multiplier, 2) + ' · enerji <b>' + signE + fmt(imp.delta_kwh, 2) + ' kWh</b><small>' + noteE + '</small> · sürüş <b>' + signT + fmt(imp.delta_drive_min, 1) + ' dk</b>';
+  } else {
+    $('v-impact-text').textContent = 'Fiziksel enerji etkisi hesaplandı (RDI %' + d.rdi_pct + ').';
   }
   if (d.rdi_pct > 0) $('haz-rdi').value = Math.max(5, Math.min(100, Math.round(d.rdi_pct)));
 }
@@ -571,7 +605,13 @@ async function detectSample(sampleId) {
   try {
     const res = await fetch('/api/detect-road', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sample_id: sampleId, scenario: $('scenario').value, vehicle: $('vehicle').value })
+      body: JSON.stringify({
+        sample_id: sampleId,
+        scenario: $('scenario').value,
+        origin_city: $('origin-city').value,
+        dest_city: $('dest-city').value,
+        vehicle: $('vehicle').value
+      })
     });
     const d = await res.json();
     if (!res.ok) throw Error(d.error);
@@ -583,7 +623,9 @@ async function detectUpload() {
   const f = $('road-file').files[0];
   if (!f) { notify('Önce bir dashcam fotoğrafı seçin veya sürükleyin.'); return; }
   const fd = new FormData();
-  fd.append('file', f); fd.append('scenario', $('scenario').value); fd.append('vehicle', $('vehicle').value);
+  fd.append('file', f); fd.append('scenario', $('scenario').value);
+  fd.append('origin_city', $('origin-city').value); fd.append('dest_city', $('dest-city').value);
+  fd.append('vehicle', $('vehicle').value);
   try {
     const res = await fetch('/api/detect-road', { method: 'POST', body: fd });
     const d = await res.json();
@@ -595,9 +637,8 @@ async function detectUpload() {
 
 async function loadHazards() {
   try {
-    const scen = $('scenario').value;
-    const url = scen && scen !== '__custom__' ? '/api/hazards?scenario=' + encodeURIComponent(scen) : '/api/hazards';
-    const r = await fetch(url);
+    const scen = activeHazardScenario();
+    const r = await fetch('/api/hazards?scenario=' + encodeURIComponent(scen));
     if (!r.ok) return;
     const d = await r.json();
     const list = d.hazards || [];
@@ -607,12 +648,12 @@ async function loadHazards() {
         '<div class="poi-head"><span class="poi-name">⚠ ' + esc(h.label || 'Yol Hasarı') + '</span><span class="badge bad">RDI %' + fmt(h.rdi * 100) + '</span></div>' +
         '<div class="poi-reason">Koridor: <b>' + esc(h.scenario) + '</b> · Kesim: <b>km ' + fmt(h.start_km) + '–' + fmt(h.end_km) + '</b>' + (h.speed_limit_kmh ? ' · Levha: ' + fmt(h.speed_limit_kmh) + ' km/s' : '') + '</div>' +
       '</div>'
-    ).join('') || '<div class="empty">Bu koridorda aktif kitle kaynaklı hasar bildirimi yok.</div>';
+    ).join('') || '<div class="empty">Bu rotada aktif kitle kaynaklı hasar bildirimi yok.</div>';
   } catch (e) { console.error(e); }
 }
 
 async function saveHazard() {
-  const scenario = $('scenario').value === '__custom__' ? 'istanbul-ankara' : $('scenario').value;
+  const scenario = activeHazardScenario();
   const start_km = Number($('haz-start').value);
   const end_km = Number($('haz-end').value);
   const rdi = Math.max(0.05, Math.min(1.0, Number($('haz-rdi').value) / 100));
@@ -710,8 +751,14 @@ function renderWaitChart(d) {
 
 async function loadWaitProfile() {
   try {
-    const scen = $('scenario').value === '__custom__' ? 'istanbul-ankara' : $('scenario').value;
-    const r = await fetch('/api/waiting-profile?scenario=' + encodeURIComponent(scen) + '&is_weekend=' + (waitWeekend ? 1 : 0));
+    const scen = $('scenario').value;
+    const qs = new URLSearchParams({
+      scenario: scen,
+      origin_city: $('origin-city').value,
+      dest_city: $('dest-city').value,
+      is_weekend: waitWeekend ? '1' : '0',
+    });
+    const r = await fetch('/api/waiting-profile?' + qs.toString());
     if (r.ok) renderWaitChart(await r.json());
   } catch (e) { console.error(e); }
 }
@@ -758,7 +805,7 @@ async function loadTrips() {
     if (!r.ok) return;
     const d = await r.json();
     const list = d.trips || [];
-    $('badge-trips').textContent = String(list.length);
+    $('badge-trips').textContent = String(d.total != null ? d.total : list.length);
     $('trips-rows').innerHTML = list.map(t =>
       '<tr><td class="mono">' + esc((t.created_at || '').slice(0, 16).replace('T', ' ')) + '</td>' +
       '<td><b>' + esc(t.origin_name) + ' → ' + esc(t.dest_name) + '</b></td>' +
@@ -882,8 +929,8 @@ async function boot() {
     const cityOpts = (cfg.cities || []).map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
     $('origin-city').innerHTML = cityOpts;
     $('dest-city').innerHTML = cityOpts;
-    if ((cfg.cities || []).includes('Ankara')) $('origin-city').value = 'Ankara';
-    if ((cfg.cities || []).includes('Antalya')) $('dest-city').value = 'Antalya';
+    if ((cfg.cities || []).includes('İstanbul')) $('origin-city').value = 'İstanbul';
+    if ((cfg.cities || []).includes('Ankara')) $('dest-city').value = 'Ankara';
     syncCitySelection();
 
     $('vehicle').innerHTML = cfg.profiles.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
@@ -939,20 +986,20 @@ document.querySelectorAll('.footer-route').forEach(b => b.addEventListener('clic
 }));
 $('fit-map-btn').addEventListener('click', () => { if (routeLayer && map) map.fitBounds(routeLayer.getBounds().pad(0.14)); });
 $('origin-city').addEventListener('change', () => {
-  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+  clearNluBanner(); syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
 });
 $('dest-city').addEventListener('change', () => {
-  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+  clearNluBanner(); syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
 });
 $('swap-cities').addEventListener('click', () => {
   const o = $('origin-city').value, d = $('dest-city').value;
   $('origin-city').value = d; $('dest-city').value = o;
-  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+  clearNluBanner(); syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
 });
 document.querySelectorAll('.qroute').forEach(b => b.addEventListener('click', () => {
   $('origin-city').value = b.dataset.from;
   $('dest-city').value = b.dataset.to;
-  syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
+  clearNluBanner(); syncCitySelection(); loadWaitProfile(); loadHazards(); calculate();
 }));
 $('soc').addEventListener('input', syncSocGauge);
 $('rdi').addEventListener('input', () => { detectedSpeedLimit = null; syncRdiLabel(); });

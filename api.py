@@ -154,7 +154,7 @@ def config():
             {"id": "ml_gbdt", "label": "ML Gradient Boosting (ACN-Data #9)"},
             {"id": "ml_nn", "label": "ML Zaman Serisi Sinir Ağı (Lag-MLP #9)"},
         ],
-        "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
+        "default_scenario": "istanbul-ankara" if "istanbul-ankara" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",
     })
 
@@ -210,7 +210,10 @@ def plan_custom():
         break_profile = "dengeli"
     waiting_obj, waiting_kind = get_waiting_model(str(payload.get("waiting_model", "ml_nn")))
     temp_c = estimate_corridor_temp(net.meta.get("origin_region", "ic_anadolu"), net.meta.get("dest_region", "ic_anadolu"), month)
-    params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    r_km = float(net.meta.get("route_km", 500.0))
+    dyn_max_stops = max(4, min(10, int(math.ceil(r_km / 170.0)) + 2))
+    eps_kw = {"eps_min": 5.0, "eps_try": 25.0, "eps_co2": 2.0} if r_km > 900.0 else {}
+    params = Params(arrival_floor=floor, depart_hour=hour, month=month, max_stops=dyn_max_stops, **eps_kw)
     road_segments = list(payload.get("road_segments") or [])
     scen_slug = net.meta.get("scenario", f"custom:{net.meta.get('origin_name')}-{net.meta.get('dest_name')}")
     crowd_segs = get_db().active_hazard_segments(scen_slug)
@@ -218,7 +221,7 @@ def plan_custom():
         road_segments.extend(crowd_segs)
     result = plan_trip(
         net, PROFILES[vehicle_key], soc, waiting_obj, params,
-        vot=vot, how=mode, with_baselines=True, vehicle_key=vehicle_key,
+        vot=vot, how=mode, with_baselines=(r_km <= 1150.0), vehicle_key=vehicle_key,
         temp_c=temp_c, break_profile=break_profile,
         road_rdi=road_rdi, speed_limit_kmh=speed_limit, road_segments=road_segments, mc_n=40,
     )
@@ -269,7 +272,7 @@ def plan_custom():
         "stop_recommendations": result.get("stop_recommendations", []),
         "road_markers": result.get("road_markers", []),
         "explanation": explain_pareto_choice(result, mode),
-        "baselines": records(result["baselines"]),
+        "baselines": records(result["baselines"]) if "baselines" in result else [],
         "path": result["path"],
         "geometry": geom,
         "route_geometry": geom,
@@ -385,7 +388,7 @@ def plan():
         "stop_recommendations": result.get("stop_recommendations", []),
         "road_markers": result.get("road_markers", []),
         "explanation": explain_pareto_choice(result, mode),
-        "baselines": records(result["baselines"]),
+        "baselines": records(result["baselines"]) if "baselines" in result else [],
         "path": result["path"],
         "geometry": net.meta.get("route_geometry", []),
         "stations": stations,
@@ -473,20 +476,31 @@ def detect_road():
 
     # Algılanan yol hasarı ve hız sınırının seçili koridordaki fiziksel enerji/süre etkisi
     physics_impact = None
-    if scenario in scenario_names() and vehicle_key in PROFILES:
-        net = get_network(scenario)
+    origin_city = request.form.get("origin_city") if request.files else (payload.get("origin_city") if not request.files else None)
+    dest_city = request.form.get("dest_city") if request.files else (payload.get("dest_city") if not request.files else None)
+    impact_net = None
+    impact_label = scenario
+    if scenario in scenario_names():
+        impact_net = get_network(scenario)
+    elif origin_city and dest_city:
+        try:
+            impact_net = build_dynamic_network(str(origin_city), str(dest_city), use_osrm=False)
+            impact_label = f"{origin_city} → {dest_city}"
+        except ValueError:
+            impact_net = None
+    if impact_net is not None and vehicle_key in PROFILES:
         veh = PROFILES[vehicle_key]
         body = BODIES[vehicle_key]
-        base_em = EnergyModel(net, veh, body)
+        base_em = EnergyModel(impact_net, veh, body)
         rc = RoadConditions(rdi=inspection.rdi, speed_limit_kmh=inspection.detected_speed_limit_kmh, affected_share=0.50)
-        mod_net = apply_road_conditions(net, rc)
+        mod_net = apply_road_conditions(impact_net, rc)
         mod_em = EnergyModel(mod_net, veh, body, road_conditions=rc)
         base_kwh = float(base_em.kwh[ORIGIN, DEST])
         mod_kwh = float(mod_em.kwh[ORIGIN, DEST])
-        base_min = float(net.minutes[ORIGIN, DEST])
+        base_min = float(impact_net.minutes[ORIGIN, DEST])
         mod_min = float(mod_net.minutes[ORIGIN, DEST])
         physics_impact = {
-            "scenario": scenario,
+            "scenario": impact_label,
             "vehicle": veh.name,
             "crr_multiplier": round(rc.crr_multiplier(), 3),
             "base_kwh": round(base_kwh, 2),
@@ -551,11 +565,11 @@ def assistant():
 
 @app.post("/api/what-if")
 def what_if():
-    """Karşı-olgusal 'Ne Olurdu?' (Counterfactual XAI) analizi (issue #10, #12)."""
+    """Karşı-olgusal 'Ne Olurdu?' (Counterfactual XAI) analizi (4 koridor + 81-il dinamik ağ)."""
     payload = request.get_json(silent=True) or {}
     name = str(payload.get("scenario", ""))
-    if name not in scenario_names():
-        return jsonify({"error": "Seçilen rota için ağ verisi bulunamadı."}), 400
+    origin_city = str(payload.get("origin_city", "")).strip()
+    dest_city = str(payload.get("dest_city", "")).strip()
     vehicle_key = str(payload.get("vehicle", "orta"))
     if vehicle_key not in PROFILES:
         return jsonify({"error": "Araç profili geçersiz."}), 400
@@ -573,6 +587,18 @@ def what_if():
     except (TypeError, ValueError):
         return jsonify({"error": "Girdi değerlerinden biri geçersiz."}), 400
 
+    if name in scenario_names():
+        net = get_network(name)
+        scen_key = name
+    elif origin_city and dest_city:
+        try:
+            net = build_dynamic_network(origin_city, dest_city, use_osrm=False)
+            scen_key = net.meta.get("scenario", f"custom:{origin_city}-{dest_city}")
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+    else:
+        return jsonify({"error": "Seçilen rota için ağ verisi bulunamadı."}), 400
+
     mode = str(payload.get("mode", "balanced"))
     if mode not in MODES:
         mode = "balanced"
@@ -580,12 +606,16 @@ def what_if():
     if break_profile not in BREAK_PROFILES:
         break_profile = "dengeli"
     waiting_obj, waiting_kind = get_waiting_model(str(payload.get("waiting_model", "ml_nn")))
-    net = get_network(name)
-    params = Params(arrival_floor=floor, depart_hour=hour, month=month)
+    r_km = float(net.meta.get("route_km", 500.0))
+    dyn_max_stops = max(4, min(10, int(math.ceil(r_km / 170.0)) + 2))
+    eps_kw = {"eps_min": 5.0, "eps_try": 25.0, "eps_co2": 2.0} if r_km > 900.0 else {}
+    params = Params(arrival_floor=floor, depart_hour=hour, month=month, max_stops=dyn_max_stops, **eps_kw)
+    crowd_segs = get_db().active_hazard_segments(scen_key)
+    eff_rdi = max(road_rdi, max((s.rdi for s in crowd_segs), default=0.0))
     out = run_what_if(
         net, PROFILES[vehicle_key], soc, waiting_obj, params,
-        scenario_name=name, vehicle_key=vehicle_key, vot=vot, mode=mode,
-        break_profile=break_profile, road_rdi=road_rdi, speed_limit_kmh=speed_limit,
+        scenario_name=scen_key, vehicle_key=vehicle_key, vot=vot, mode=mode,
+        break_profile=break_profile, road_rdi=eff_rdi, speed_limit_kmh=speed_limit,
     )
     out["waiting_model"] = waiting_kind
     return jsonify(clean(out))
@@ -601,10 +631,21 @@ def provenance():
 def waiting_profile():
     """Seçilen koridordaki temsili DC istasyon için 24 saatlik bekleme eğrisi (Sentetik vs GBDT vs Sinir Ağı)."""
     scen = str(request.args.get("scenario", ""))
-    if scen not in scenario_names():
+    origin_city = str(request.args.get("origin_city", "")).strip()
+    dest_city = str(request.args.get("dest_city", "")).strip()
+    if scen in scenario_names():
+        net = get_network(scen)
+    elif origin_city and dest_city:
+        try:
+            net = build_dynamic_network(origin_city, dest_city, use_osrm=False)
+            scen = net.meta.get("scenario", f"{origin_city} → {dest_city}")
+        except ValueError:
+            scen = scenario_names()[0]
+            net = get_network(scen)
+    else:
         scen = scenario_names()[0]
+        net = get_network(scen)
     is_weekend = 1 if str(request.args.get("is_weekend", "0")) in ("1", "true", "True") else 0
-    net = get_network(scen)
     dc_stations = [s for s in net.stations if s.dc]
     st = max(dc_stations, key=lambda s: s.power_kw) if dc_stations else net.stations[0]
 
@@ -646,7 +687,7 @@ def health():
 def list_trips():
     """SQLite veritabanında kayıtlı son planlanan yolculuk geçmişi."""
     limit = int(request.args.get("limit", 25))
-    return jsonify({"trips": clean(get_db().list_trips(limit=limit))})
+    return jsonify({"trips": clean(get_db().list_trips(limit=limit)), "total": get_db().stats()["trips"]})
 
 
 @app.get("/api/hazards")

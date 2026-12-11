@@ -157,7 +157,18 @@ def run_what_if(
 ) -> dict:
     """5 karşı-olgusal (counterfactual) senaryoyu çözer, XAI gerekçesi ve en güçlü öneriyi döndürür."""
     month = params.month or 7
-    base_temp, _ = corridor_temperature(scenario_name, month)
+    def _temp_for(m: int) -> float:
+        if net.meta.get("dynamic"):
+            from .dynamic_route import estimate_corridor_temp
+            return estimate_corridor_temp(
+                net.meta.get("origin_region", "ic_anadolu"),
+                net.meta.get("dest_region", "ic_anadolu"),
+                m,
+            )
+        t, _ = corridor_temperature(scenario_name, m)
+        return t
+
+    base_temp = _temp_for(month)
 
     if base_result is None:
         base_result = plan_trip(
@@ -199,7 +210,7 @@ def run_what_if(
 
     # 3) Zıt mevsim / sıcaklık karşı-olgusu (Ocak ↔ Temmuz)
     alt_month = 1 if month in (5, 6, 7, 8, 9) else 7
-    alt_temp, _ = corridor_temperature(scenario_name, alt_month)
+    alt_temp = _temp_for(alt_month)
     seas_lbl = f"{'Kış (Ocak, ' if alt_month == 1 else 'Yaz (Temmuz, '}{alt_temp:.1f} °C) koşullarında"
     res_seas = plan_trip(
         net, vehicle, soc0, waiting, replace(params, month=alt_month), vot=vot, how=mode,
