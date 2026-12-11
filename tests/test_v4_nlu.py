@@ -61,6 +61,35 @@ class TurkishNLUTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_turkish_query("   ")
 
+    def test_ood_rejection_typo_repair_81_cities_and_multiturn_context(self):
+        # 1) Kapsam dışı (OOD) sorguda uydurma rota üretmeden güvenli reddetme
+        ood = parse_turkish_query("Yarın İstanbul'da yağmur yağacak mı hava durumu tahmini ver")
+        self.assertEqual(ood.intent, "out_of_domain")
+        self.assertEqual(ood.extracted_keys, ())
+        self.assertIn("kapsamı dışında", ood.reply.lower())
+
+        # 2) Yazım hatası düzeltme + 81 il + gerçek EV modeli çıkarımı
+        typo = parse_turkish_query("istanbldan samsna togg uzun menzil ile %75 sarjla yolda kalmadan gidelim")
+        self.assertEqual(typo.intent, "plan_trip")
+        self.assertEqual(typo.slots["origin_city"], "İstanbul")
+        self.assertEqual(typo.slots["dest_city"], "Samsun")
+        self.assertEqual(typo.slots["vehicle"], "togg_t10x_v2")
+        self.assertEqual(typo.slots["soc"], 75.0)
+        self.assertEqual(typo.slots["mode"], "robust")
+
+        # 3) Çok-turlu bağlam koruma: önceki rotayı koruyup "peki kışın olsaydı?" takibi
+        turn2 = parse_turkish_query("Peki kışın ocak ayında olsaydı ne olurdu?", defaults=typo.slots)
+        self.assertEqual(turn2.intent, "what_if")
+        self.assertEqual(turn2.slots["origin_city"], "İstanbul")
+        self.assertEqual(turn2.slots["dest_city"], "Samsun")
+        self.assertEqual(turn2.slots["vehicle"], "togg_t10x_v2")
+        self.assertEqual(turn2.slots["month"], 1)
+
+        # 4) Eksik şehirde netleştirme sorusu
+        amb = parse_turkish_query("En ucuz şarj rotası planla")
+        self.assertTrue(amb.needs_clarification)
+        self.assertTrue(amb.clarification_question)
+
 
 @unittest.skipUnless(HAS_FLASK, "Flask kurulu değil")
 class AssistantAPITests(unittest.TestCase):

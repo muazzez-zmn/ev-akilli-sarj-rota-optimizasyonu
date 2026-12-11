@@ -492,8 +492,10 @@ async function runNLU(){
     const chips=(d.extracted_keys||[]).map(k=>'<span class="badge">'+esc(d.slot_labels[k]||k)+': '+esc(d.slots[k])+'</span>').join(' ');
     $('nlu-out').style.display='block';
     $('nlu-out').innerHTML='<div style="margin-bottom:5px">'+esc(d.reply)+'</div><div style="display:flex;flex-wrap:wrap;gap:5px">'+chips+'</div>';
+    if(d.intent==='out_of_domain'){return}
     const s=d.slots||{};
-    if(s.scenario)$('scenario').value=s.scenario;
+    if(s.scenario){$('scenario').value=s.scenario;$('custom-cities').style.display='none'}
+    else if(s.origin_city&&s.dest_city){$('scenario').value='__custom__';$('custom-cities').style.display='grid';$('origin-city').value=s.origin_city;$('dest-city').value=s.dest_city}
     if(s.vehicle)$('vehicle').value=s.vehicle;
     if(s.soc!=null){$('soc').value=Math.round(s.soc/5)*5;$('soc-label').textContent='%'+$('soc').value}
     if(s.departure_hour!=null){const hh=Math.floor(s.departure_hour),mm=Math.round((s.departure_hour-hh)*60)%60;$('hour').value=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')}
