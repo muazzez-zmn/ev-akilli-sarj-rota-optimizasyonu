@@ -23,7 +23,7 @@ from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
-from yolenerji.waiting_ml import GBDTWaitingModel, SequenceMLPWaiting, generate_acn_like_sessions
+from yolenerji.waiting_ml import GBDTWaitingModel, SequenceMLPWaiting, generate_acn_like_sessions, load_acn_sessions
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -36,23 +36,33 @@ _ML_DATA = None
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB güvenli yükleme sınırı
 
 
+REAL_EV_SESSIONS = ROOT / "data" / "acn" / "boulder_ev_sessions_6000.csv"
+
+
 def _acn_training_data():
     global _ML_DATA
     if _ML_DATA is None:
-        _ML_DATA = generate_acn_like_sessions(n_samples=1400, seed=42)
+        if REAL_EV_SESSIONS.exists():
+            _ML_DATA = load_acn_sessions(REAL_EV_SESSIONS)
+        else:
+            _ML_DATA = generate_acn_like_sessions(n_samples=1400, seed=42)
     return _ML_DATA
 
 
 def get_waiting_model(kind: str):
-    """'synthetic', 'ml_gbdt' veya 'ml_nn' bekleme modelini döndürür (ML modelleri önbelleklenir)."""
+    """'synthetic', 'ml_gbdt' veya 'ml_nn' bekleme modelini döndürür (Split-Conformal kalibreli)."""
     global _ML_WAITING, _NN_WAITING
     if kind == "ml_gbdt":
         if _ML_WAITING is None:
-            _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(_acn_training_data())
+            df = _acn_training_data()
+            cut = int(len(df) * 0.85)
+            _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(df.iloc[:cut]).calibrate_conformal(df.iloc[cut:])
         return _ML_WAITING, "ml_gbdt"
     if kind == "ml_nn":
         if _NN_WAITING is None:
-            _NN_WAITING = SequenceMLPWaiting(hidden1=32, hidden2=16, epochs=75, lr=0.015, seed=42).fit(_acn_training_data())
+            df = _acn_training_data()
+            cut = int(len(df) * 0.85)
+            _NN_WAITING = SequenceMLPWaiting(hidden1=32, hidden2=16, epochs=75, lr=0.015, seed=42).fit(df.iloc[:cut]).calibrate_conformal(df.iloc[cut:])
         return _NN_WAITING, "ml_nn"
     return SyntheticHourly(), "synthetic"
 
@@ -408,10 +418,13 @@ def waiting_profile():
     gbdt.is_weekend, nn.is_weekend = is_weekend, is_weekend
     try:
         hours = list(range(24))
+        nn_q = [nn.quantiles(st, float(h)) for h in hours]
         series = {
             "synthetic": [round(syn.minutes(st, float(h)), 1) for h in hours],
             "ml_gbdt": [round(gbdt.minutes(st, float(h)), 1) for h in hours],
-            "ml_nn": [round(nn.minutes(st, float(h)), 1) for h in hours],
+            "ml_nn": [round(q[1], 1) for q in nn_q],
+            "ml_nn_q10": [round(q[0], 1) for q in nn_q],
+            "ml_nn_q90": [round(q[2], 1) for q in nn_q],
         }
     finally:
         gbdt.is_weekend, nn.is_weekend = old_g_we, old_n_we

@@ -92,7 +92,11 @@ def simulate_once(net, vehicle, soc0, plan, waiting, params, rng, p_fail=0.15, w
             floor = params.arrival_floor if after == DEST else params.reserve_soc
             target = max(target, _soc_used(energy, vehicle, net, nxt, after) + floor)
         target = min(100.0, target)
-        w_min = _gamma(rng, waiting.minutes(st, params.depart_hour + t / 60.0), wait_cv)
+        clock = params.depart_hour + t / 60.0
+        if wait_cv > 0 and getattr(waiting, "is_calibrated", False) and hasattr(waiting, "sample_minutes"):
+            w_min = waiting.sample_minutes(st, clock, rng)
+        else:
+            w_min = _gamma(rng, waiting.minutes(st, clock), wait_cv)
         cmin, kwh = vehicle.charge_fast(soc, target, st.power_kw, st.dc)
         t += w_min + cmin
         cost += kwh * price_of(st)
