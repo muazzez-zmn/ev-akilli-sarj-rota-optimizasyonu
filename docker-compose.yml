@@ -1,0 +1,16 @@
+services:
+  yolenerji-api:
+    build: .
+    container_name: yolenerji-v4
+    ports:
+      - "5000:5000"
+    environment:
+      - YOLENERJI_HOST=0.0.0.0
+      - YOLENERJI_PORT=5000
+      - YOLENERJI_DB_PATH=/app/data/yolenerji.db
+    volumes:
+      - yolenerji_db:/app/data/runtime
+    restart: unless-stopped
+
+volumes:
+  yolenerji_db:
