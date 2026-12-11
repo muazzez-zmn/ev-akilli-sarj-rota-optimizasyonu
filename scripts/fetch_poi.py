@@ -202,7 +202,7 @@ def fetch_for_scenario(scenario: str, radius_m: int = 1200, out_dir: Path = DEFA
         "license": "© OpenStreetMap katkıcıları, ODbL 1.0",
     }
     (out_dir / f"{scenario}_poi.manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
     return manifest
 

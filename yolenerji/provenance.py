@@ -25,13 +25,17 @@ def sha256_file(path: Path) -> str:
 
 
 def _check_sha256(path: Path, expected: str) -> tuple[bool, str]:
-    """Ham SHA-256 eşleşmesini, metin dosyalarında Windows CRLF→LF normalizasyonuyla birlikte doğrular."""
+    """Ham SHA-256 eşleşmesini, metin dosyalarında platformlar arası LF/CRLF normalizasyonuyla doğrular."""
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() == expected:
         return True, "verified"
-    if path.suffix.lower() in (".csv", ".json", ".txt", ".md") and b"\r\n" in raw:
-        if hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() == expected:
+    if path.suffix.lower() in (".csv", ".json", ".txt", ".md"):
+        lf = raw.replace(b"\r\n", b"\n")
+        if hashlib.sha256(lf).hexdigest() == expected:
             return True, "verified_lf_normalized"
+        crlf = lf.replace(b"\n", b"\r\n")
+        if hashlib.sha256(crlf).hexdigest() == expected:
+            return True, "verified_crlf_normalized"
     return False, "checksum_mismatch"
 
 
