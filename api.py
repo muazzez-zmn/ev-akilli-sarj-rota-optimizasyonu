@@ -1,6 +1,7 @@
-"""YolEnerji HTTP API and static web application."""
+"""YolEnerji v4 HTTP API and static web application."""
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 import json
 import math
@@ -8,7 +9,13 @@ import math
 from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
 
+from yolenerji.energy import BODIES, EnergyModel
+from yolenerji.network import DEST, ORIGIN
+from yolenerji.nlp_absa import get_absa_analyzer
 from yolenerji.planner import MODES, corridor_temperature, plan_trip
+from yolenerji.recommender import BREAK_PROFILES
+from yolenerji.road_risk import RoadConditions, apply_road_conditions
+from yolenerji.road_vision import SAMPLE_SCENES, get_road_detector
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
@@ -75,6 +82,12 @@ def config():
     return jsonify({
         "scenarios": scenarios,
         "profiles": [{"id": key, "name": value.name} for key, value in PROFILES.items()],
+        "break_profiles": [{"id": key, "label": val["label"]} for key, val in BREAK_PROFILES.items()],
+        "sample_road_scenes": [
+            {"id": k, "title": v["title"], "corridor": v["corridor"], "description": v["description"]}
+            for k, v in SAMPLE_SCENES.items()
+        ],
+        "modes": list(MODES),
         "default_scenario": "ankara-antalya" if "ankara-antalya" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",
     })
@@ -96,8 +109,12 @@ def plan():
         hour = float(payload.get("departure_hour", 9))
         vot = float(payload.get("time_value", 300))
         month = int(payload.get("month", 1))
+        road_rdi = float(payload.get("road_rdi", 0.0))
+        raw_limit = payload.get("speed_limit_kmh")
+        speed_limit = None if raw_limit in (None, "", 0, "0") else float(raw_limit)
         if (not 1 <= soc <= 100 or not 0 <= floor <= 60 or not 0 <= hour < 24 or not 0 <= vot <= 5000
-                or not 1 <= month <= 12):
+                or not 1 <= month <= 12 or not 0.0 <= road_rdi <= 1.0
+                or (speed_limit is not None and not 20.0 <= speed_limit <= 140.0)):
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({"error": "Girdi değerlerinden biri geçersiz."}), 400
@@ -105,11 +122,27 @@ def plan():
     mode = str(payload.get("mode", "balanced"))
     if mode not in MODES:
         mode = "balanced"
+    break_profile = str(payload.get("break_profile", "dengeli"))
+    if break_profile not in BREAK_PROFILES:
+        break_profile = "dengeli"
+
     net = get_network(name)
     temp_c, temp_source = corridor_temperature(name, month)
     params = Params(arrival_floor=floor, depart_hour=hour, month=month)
-    result = plan_trip(net, PROFILES[vehicle_key], soc, SyntheticHourly(), params, vot=vot, how=mode,
-                       vehicle_key=vehicle_key, temp_c=temp_c)
+    result = plan_trip(
+        net,
+        PROFILES[vehicle_key],
+        soc,
+        SyntheticHourly(),
+        params,
+        vot=vot,
+        how=mode,
+        vehicle_key=vehicle_key,
+        temp_c=temp_c,
+        break_profile=break_profile,
+        road_rdi=road_rdi,
+        speed_limit_kmh=speed_limit,
+    )
     if not result["feasible"]:
         return jsonify({"feasible": False, "message": result["message"], "stations": []})
 
@@ -134,11 +167,13 @@ def plan():
         "feasible": True,
         "chosen": {key: chosen.get(key) for key in (
             "total_min", "drive_min", "wait_min", "charge_min", "cost_try", "fee_try", "wear_try", "co2_kg",
-            "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability"
+            "grid_kwh", "km", "stops", "arrival_soc", "route", "reliability", "break_quality"
         )},
         "world": {**result["world"], "month": month, "temp_source": temp_source},
         "pareto": records(result["pareto"]),
         "stops": stops,
+        "stop_recommendations": result.get("stop_recommendations", []),
+        "road_markers": result.get("road_markers", []),
         "baselines": records(result["baselines"]),
         "path": result["path"],
         "geometry": net.meta.get("route_geometry", []),
@@ -155,6 +190,100 @@ def plan():
             "data_sources": net.meta.get("attribution"),
         },
     }))
+
+
+@app.post("/api/analyze-review")
+def analyze_review():
+    """Türkçe mola/mekân yorumunu 5 boyutta ABSA ile analiz eder (v4 #23, #27)."""
+    payload = request.get_json(silent=True) or {}
+    text = str(payload.get("text", "")).strip()
+    if not text:
+        return jsonify({"error": "Analiz edilecek Türkçe yorum metni boş olamaz."}), 400
+    backend = str(payload.get("backend", "lexicon"))
+    if backend not in ("lexicon", "auto", "berturk"):
+        backend = "lexicon"
+    try:
+        analyzer = get_absa_analyzer(backend)
+    except ImportError as exc:
+        return jsonify({"error": str(exc)}), 400
+    res = analyzer.analyze(text)
+    return jsonify(clean(res.to_dict()))
+
+
+@app.post("/api/detect-road")
+def detect_road():
+    """Dashcam görüntüsü veya örnek sahnede yol hasarı + trafik işareti tespiti yapar (v4 #25–#27)."""
+    backend = "heuristic"
+    scenario = "istanbul-ankara"
+    vehicle_key = "orta"
+    sample_id = None
+    image_bytes = None
+
+    if request.files and "file" in request.files:
+        f = request.files["file"]
+        image_bytes = f.read()
+        scenario = str(request.form.get("scenario", scenario))
+        vehicle_key = str(request.form.get("vehicle", vehicle_key))
+        backend = str(request.form.get("backend", backend))
+    else:
+        payload = request.get_json(silent=True) or {}
+        sample_id = payload.get("sample_id")
+        scenario = str(payload.get("scenario", scenario))
+        vehicle_key = str(payload.get("vehicle", vehicle_key))
+        backend = str(payload.get("backend", backend))
+        b64 = payload.get("image_base64")
+        if b64:
+            raw = str(b64).split(",", 1)[-1]
+            try:
+                image_bytes = base64.b64decode(raw)
+            except ValueError:
+                return jsonify({"error": "Geçersiz base64 görüntü verisi."}), 400
+
+    if backend not in ("heuristic", "auto", "yolo"):
+        backend = "heuristic"
+    try:
+        detector = get_road_detector(backend)
+    except ImportError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    if image_bytes:
+        inspection = detector.inspect_image_bytes(image_bytes)
+    elif sample_id:
+        if sample_id not in SAMPLE_SCENES:
+            return jsonify({"error": "Geçersiz örnek sahne kimliği."}), 400
+        inspection = detector.inspect_sample(sample_id)
+    else:
+        return jsonify({"error": "Bir yol fotoğrafı yükleyin veya sample_id belirtin."}), 400
+
+    # Algılanan yol hasarı ve hız sınırının seçili koridordaki fiziksel enerji/süre etkisi
+    physics_impact = None
+    if scenario in scenario_names() and vehicle_key in PROFILES:
+        net = get_network(scenario)
+        veh = PROFILES[vehicle_key]
+        body = BODIES[vehicle_key]
+        base_em = EnergyModel(net, veh, body)
+        rc = RoadConditions(rdi=inspection.rdi, speed_limit_kmh=inspection.detected_speed_limit_kmh, affected_share=0.50)
+        mod_net = apply_road_conditions(net, rc)
+        mod_em = EnergyModel(mod_net, veh, body, road_conditions=rc)
+        base_kwh = float(base_em.kwh[ORIGIN, DEST])
+        mod_kwh = float(mod_em.kwh[ORIGIN, DEST])
+        base_min = float(net.minutes[ORIGIN, DEST])
+        mod_min = float(mod_net.minutes[ORIGIN, DEST])
+        physics_impact = {
+            "scenario": scenario,
+            "vehicle": veh.name,
+            "crr_multiplier": round(rc.crr_multiplier(), 3),
+            "base_kwh": round(base_kwh, 2),
+            "adjusted_kwh": round(mod_kwh, 2),
+            "delta_kwh": round(mod_kwh - base_kwh, 2),
+            "base_drive_min": round(base_min, 1),
+            "adjusted_drive_min": round(mod_min, 1),
+            "delta_drive_min": round(mod_min - base_min, 1),
+        }
+
+    out = inspection.to_dict()
+    out["physics_impact"] = physics_impact
+    return jsonify(clean(out))
 
 
 if __name__ == "__main__":

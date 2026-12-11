@@ -76,9 +76,10 @@ class EnergyModel:
     """Bir ağ, araç ve sıcaklık için kenar tüketim matrisi (kWh) ve SoC kullanımı (yüzde puan)."""
 
     def __init__(self, net, vehicle, body: Body, temp_c: float = T_REF_C, hvac: bool = True,
-                 elevation=None, v_ref_kmh: float = V_REF_KMH):
+                 elevation=None, v_ref_kmh: float = V_REF_KMH, road_conditions=None):
         self.net, self.vehicle, self.body, self.temp_c, self.hvac = net, vehicle, body, float(temp_c), hvac
         self.v_ref = float(v_ref_kmh)
+        self.road_conditions = road_conditions
         elev = elevation if elevation is not None else net.meta.get("elev_m")
         self.elev = None if elev is None else np.asarray(elev, dtype=float)
         if self.elev is not None and self.elev.shape != (net.n,):
@@ -87,9 +88,9 @@ class EnergyModel:
         self.kwh = self._matrix()
         self.soc = 100.0 * self.kwh / vehicle.usable_kwh
 
-    def _flat_kwh_per_km(self, v_kmh):
+    def _flat_kwh_per_km(self, v_kmh, crr_mult: float = 1.0):
         b, v = self.body, np.asarray(v_kmh, dtype=float) / 3.6
-        force = b.mass_kg * G * b.crr + 0.5 * RHO_AIR * b.cda_m2 * v ** 2   # N = J/m
+        force = b.mass_kg * G * (b.crr * crr_mult) + 0.5 * RHO_AIR * b.cda_m2 * v ** 2   # N = J/m
         return force * 1000.0 / b.drive_eff / 3.6e6                         # kWh/km
 
     def _matrix(self):
@@ -97,9 +98,15 @@ class EnergyModel:
         with np.errstate(divide="ignore", invalid="ignore"):
             v = np.where(minutes > 0, km / (minutes / 60.0), self.v_ref)
         v = np.clip(v, 20.0, 140.0)
-        e = self.k * self._flat_kwh_per_km(v) * km * temperature_factor(self.temp_c)
+        crr_mult = self.road_conditions.crr_multiplier() if self.road_conditions is not None else 1.0
+        eff_minutes = minutes
+        if self.road_conditions is not None and not self.road_conditions.is_neutral and "road_conditions" not in self.net.meta:
+            v = self.road_conditions.effective_speed_kmh(v)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                eff_minutes = np.where((km > 0) & (minutes > 0), km / v * 60.0, minutes)
+        e = self.k * self._flat_kwh_per_km(v, crr_mult=crr_mult) * km * temperature_factor(self.temp_c)
         if self.hvac:
-            e = e + hvac_kw(self.temp_c, self.vehicle.consumption_kwh_per_100km) * minutes / 60.0
+            e = e + hvac_kw(self.temp_c, self.vehicle.consumption_kwh_per_100km) * eff_minutes / 60.0
         if self.elev is not None:
             dh = self.elev[None, :] - self.elev[:, None]                        # v − u
             pot = self.body.mass_kg * G * dh / 3.6e6                             # kWh

@@ -3,39 +3,57 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c2c21">
-<title>YolEnerji · Akıllı Şarj Rotası</title>
+<title>YolEnerji v4 · Çok Modlu Akıllı EV Yolculuk Platformu</title>
 <link rel="preconnect" href="https://unpkg.com"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-:root{--ink:#152a20;--muted:#728078;--green:#14744e;--lime:#b9ef68;--pale:#f3f6ef;--line:#e5ebe3;--white:#fff;--shadow:0 14px 40px #1733240b}
-*{box-sizing:border-box}body{margin:0;background:#f7f8f5;color:var(--ink);font-family:'DM Sans',sans-serif}button,input,select{font:inherit}button{cursor:pointer}
+:root{--ink:#152a20;--muted:#728078;--green:#14744e;--lime:#b9ef68;--pale:#f3f6ef;--line:#e5ebe3;--white:#fff;--shadow:0 14px 40px #1733240b;--amber:#d97706;--red:#c83428}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f7f8f5;color:var(--ink);font-family:'DM Sans',sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}
 .shell{min-height:100vh}.topbar{height:72px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 34px;position:sticky;top:0;z-index:1000}
-.brand{display:flex;align-items:center;gap:11px;font:800 19px Manrope,sans-serif;letter-spacing:-.5px}.brand-mark{width:36px;height:36px;border-radius:12px;background:var(--green);color:#d8ff9e;display:grid;place-items:center;font-size:20px}.brand small{display:block;font:500 10px 'DM Sans';letter-spacing:1.4px;color:#849187;text-transform:uppercase;margin-top:1px}
-.nav{display:flex;gap:28px;color:#68786f;font-size:13px}.nav a{color:inherit;text-decoration:none}.nav a.active{color:var(--green);font-weight:700}.top-right{display:flex;align-items:center;gap:14px}.live{font-size:12px;color:#587165}.dot{display:inline-block;width:7px;height:7px;background:#62bd67;border-radius:50%;margin-right:7px;box-shadow:0 0 0 3px #62bd671e}.profile{width:34px;height:34px;border-radius:50%;background:#eaf3e8;display:grid;place-items:center;color:#286447;font-weight:700}
-.page{max-width:1510px;margin:auto;padding:30px 34px 60px}.heading{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:23px}.eyebrow{font-size:11px;letter-spacing:1.8px;color:var(--green);font-weight:700;text-transform:uppercase}.heading h1{font:800 clamp(25px,3vw,35px) Manrope,sans-serif;margin:6px 0 5px;letter-spacing:-1.3px}.heading p{margin:0;color:var(--muted);font-size:14px}.date-pill{border:1px solid var(--line);background:white;padding:9px 13px;border-radius:10px;color:#62736a;font-size:12px}
-.layout{display:grid;grid-template-columns:332px minmax(0,1fr);gap:20px;align-items:start}.panel,.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}.panel{padding:21px;position:sticky;top:92px}.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.panel-head h2{font:700 16px Manrope;margin:0}.tag{font-size:10px;color:var(--green);background:#edf7e9;padding:6px 8px;border-radius:7px;font-weight:700}
-.field{margin-bottom:15px}.field label{display:block;font-size:11px;font-weight:700;color:#65736b;margin-bottom:7px}.control{width:100%;height:42px;border:1px solid #e2e9e1;border-radius:9px;background:#fbfcfa;padding:0 12px;color:#263a30;outline:none}.control:focus{border-color:#5da77d;box-shadow:0 0 0 3px #74b38d21}.two{display:grid;grid-template-columns:1fr 1fr;gap:11px}.range-line{display:flex;justify-content:space-between;font-size:12px;color:#64756b}.range-line strong{color:var(--green)}input[type=range]{width:100%;accent-color:#318258;margin:11px 0 4px}.primary{width:100%;height:45px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;margin-top:5px;transition:.2s}.primary:hover{background:#0d5f3e;transform:translateY(-1px)}.primary:disabled{opacity:.65;cursor:wait}.tiny{color:#8a968f;font-size:10px;line-height:1.55;margin:12px 0 0}
-.content{min-width:0}.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:15px}.stat{padding:16px 17px}.stat-top{display:flex;align-items:center;justify-content:space-between;color:#849087;font-size:11px}.stat-icon{width:28px;height:28px;border-radius:9px;background:#eef6eb;color:#39815c;display:grid;place-items:center;font-size:14px}.stat strong{font:800 22px Manrope;display:block;margin-top:9px;letter-spacing:-.6px}.stat small{display:block;font-size:10px;color:#849087;margin-top:2px}
-.map-card{overflow:hidden;position:relative}.map-head{padding:15px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}.map-head h2{font:700 14px Manrope;margin:0}.map-head span{font-size:11px;color:#829087}.map-wrap{height:400px;position:relative}#map{height:100%;width:100%;background:#e9eee6}.map-legend{position:absolute;bottom:17px;left:17px;z-index:500;background:#ffffffed;border:1px solid #e7ece4;padding:10px 12px;border-radius:10px;display:flex;gap:13px;font-size:10px;color:#57665d;box-shadow:0 4px 15px #10251920}.legend-item{display:flex;align-items:center;gap:6px}.legend-dot{width:8px;height:8px;border-radius:50%;background:#4b9d70}.legend-dot.sel{background:#f2a338}.legend-line{height:3px;width:15px;background:#18784e;border-radius:2px}.leaflet-popup-content-wrapper{border-radius:10px}.leaflet-popup-content{font:12px 'DM Sans';line-height:1.6}.leaflet-container{font-family:'DM Sans',sans-serif}
+.brand{display:flex;align-items:center;gap:11px;font:800 19px Manrope,sans-serif;letter-spacing:-.5px}.brand-mark{width:36px;height:36px;border-radius:12px;background:var(--green);color:#d8ff9e;display:grid;place-items:center;font-size:20px}.brand small{display:block;font:500 10px 'DM Sans';letter-spacing:1.3px;color:#849187;text-transform:uppercase;margin-top:1px}
+.nav{display:flex;gap:24px;color:#68786f;font-size:13px}.nav a{color:inherit;text-decoration:none;transition:.15s}.nav a:hover,.nav a.active{color:var(--green);font-weight:700}.top-right{display:flex;align-items:center;gap:14px}.live{font-size:12px;color:#587165}.dot{display:inline-block;width:7px;height:7px;background:#62bd67;border-radius:50%;margin-right:7px;box-shadow:0 0 0 3px #62bd671e}.profile{width:34px;height:34px;border-radius:50%;background:#eaf3e8;display:grid;place-items:center;color:#286447;font-weight:700}
+.page{max-width:1520px;margin:auto;padding:28px 34px 64px}.heading{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;gap:14px}.eyebrow{font-size:11px;letter-spacing:1.8px;color:var(--green);font-weight:700;text-transform:uppercase}.heading h1{font:800 clamp(24px,2.9vw,34px) Manrope,sans-serif;margin:6px 0 5px;letter-spacing:-1.2px}.heading p{margin:0;color:var(--muted);font-size:14px}.date-pill{border:1px solid var(--line);background:white;padding:9px 13px;border-radius:10px;color:#62736a;font-size:12px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:338px minmax(0,1fr);gap:20px;align-items:start}.panel,.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}.panel{padding:20px;position:sticky;top:90px}.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.panel-head h2{font:700 16px Manrope;margin:0}.tag{font-size:10px;color:var(--green);background:#edf7e9;padding:5px 8px;border-radius:7px;font-weight:700}
+.field{margin-bottom:13px}.field label{display:block;font-size:11px;font-weight:700;color:#65736b;margin-bottom:6px}.control{width:100%;height:40px;border:1px solid #e2e9e1;border-radius:9px;background:#fbfcfa;padding:0 11px;color:#263a30;outline:none}.control:focus{border-color:#5da77d;box-shadow:0 0 0 3px #74b38d21}textarea.control{height:auto;padding:10px 12px;resize:vertical}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.range-line{display:flex;justify-content:space-between;font-size:12px;color:#64756b}.range-line strong{color:var(--green)}input[type=range]{width:100%;accent-color:#318258;margin:8px 0 2px}.primary{width:100%;height:44px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;margin-top:4px;transition:.2s}.primary:hover{background:#0d5f3e;transform:translateY(-1px)}.primary:disabled{opacity:.65;cursor:wait}.secondary{border:1px solid #cfe0d3;background:#f3f8f2;color:#1b5a3d;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:700;transition:.15s}.secondary:hover{background:#e5f2e6}.tiny{color:#8a968f;font-size:10px;line-height:1.55;margin:11px 0 0}
+.content{min-width:0}.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:15px}.stat{padding:15px 16px}.stat-top{display:flex;align-items:center;justify-content:space-between;color:#849087;font-size:10px;font-weight:700}.stat-icon{width:27px;height:27px;border-radius:9px;background:#eef6eb;color:#39815c;display:grid;place-items:center;font-size:14px}.stat strong{font:800 21px Manrope;display:block;margin-top:8px;letter-spacing:-.6px}.stat small{display:block;font-size:10px;color:#849087;margin-top:2px}
+.map-card{overflow:hidden;position:relative}.map-head{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}.map-head h2{font:700 14px Manrope;margin:0}.map-head span{font-size:11px;color:#829087}.map-wrap{height:400px;position:relative}#map{height:100%;width:100%;background:#e9eee6}.map-legend{position:absolute;bottom:16px;left:16px;z-index:500;background:#ffffffed;border:1px solid #e7ece4;padding:9px 12px;border-radius:10px;display:flex;flex-wrap:wrap;gap:12px;font-size:10px;color:#57665d;box-shadow:0 4px 15px #10251920}.legend-item{display:flex;align-items:center;gap:6px}.legend-dot{width:8px;height:8px;border-radius:50%;background:#4b9d70}.legend-dot.sel{background:#f2a338}.legend-dot.risk{background:#dc2626}.legend-line{height:3px;width:15px;background:#18784e;border-radius:2px}.leaflet-popup-content-wrapper{border-radius:10px}.leaflet-popup-content{font:12px 'DM Sans';line-height:1.6}.leaflet-container{font-family:'DM Sans',sans-serif}
 .data-alert{display:flex;gap:10px;background:#fff8e9;color:#765a28;border:1px solid #f1e3bf;border-radius:11px;padding:12px 14px;font-size:11px;line-height:1.5;margin:14px 0}.data-alert b{display:block;color:#664a19;margin-bottom:2px}.data-alert .alert-icon{font-size:16px}
-.lower{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:15px}.card-title{font:700 14px Manrope;margin:0}.sub{font-size:10px;color:#829087;margin-top:4px}.options{padding:17px}.mode-row{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}.mode{min-width:70px}.stat .good{color:#14744e}.stat .warn{color:#a86a12}.stat .bad{color:#b3412e}.no{color:#b3412e;font-weight:700}.mode{flex:1;border:1px solid var(--line);border-radius:9px;background:white;padding:9px 5px;font-size:10px;color:#68766e;font-weight:600}.mode.active{background:#edf6ea;border-color:#b7d8bc;color:#246843}.chart{height:165px;position:relative;border-left:1px solid #e6ebe4;border-bottom:1px solid #e6ebe4;margin:11px 9px 18px 26px}.chart svg{position:absolute;inset:0;overflow:visible}.axis-y{position:absolute;left:-26px;top:50%;transform:rotate(-90deg) translateX(-50%);transform-origin:left;white-space:nowrap;font-size:9px;color:#8a958d}.axis-x{position:absolute;bottom:-17px;left:50%;font-size:9px;color:#8a958d}.chart-label{position:absolute;font-size:9px;color:#89958c}.route-list{padding:17px}.list-head{display:flex;justify-content:space-between;align-items:start}.count{font-size:10px;color:#708078}.stop{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #f0f2ef}.stop:last-child{border:0}.stop-num{width:24px;height:24px;border-radius:50%;background:#f2a338;color:white;display:grid;place-items:center;font-size:11px;font-weight:700}.stop-name{font-weight:700;font-size:11px}.stop-meta{font-size:10px;color:#829087;margin-top:3px}.stop-cost{text-align:right;font-weight:700;font-size:11px}.stop-cost small{display:block;font-weight:400;color:#849087;margin-top:3px}
-.table-card{margin-top:14px;padding:17px;overflow:auto}.table-head{display:flex;justify-content:space-between;align-items:start;margin-bottom:12px}.table{width:100%;border-collapse:collapse;font-size:10px;white-space:nowrap}.table th{text-align:left;color:#859189;font-weight:600;padding:9px;border-bottom:1px solid var(--line)}.table td{padding:9px;border-bottom:1px solid #f1f3f0;color:#526158}.badge{padding:4px 7px;background:#eef6ea;color:#36734e;border-radius:6px;font-size:9px}.empty{padding:25px;text-align:center;color:#86938a;font-size:12px}.toast{position:fixed;right:22px;bottom:22px;background:#173c2c;color:#fff;padding:12px 16px;border-radius:10px;z-index:2000;font-size:12px;box-shadow:var(--shadow);display:none}
-@media(max-width:1300px){.stats{grid-template-columns:repeat(3,1fr)}}@media(max-width:1050px){.layout{grid-template-columns:290px 1fr}.stats{grid-template-columns:repeat(2,1fr)}.map-wrap{height:360px}}
-@media(max-width:760px){.topbar{padding:0 16px;height:62px}.nav{display:none}.page{padding:22px 14px 42px}.heading{align-items:start;gap:10px}.date-pill{display:none}.layout{display:flex;flex-direction:column}.panel{position:static;width:100%}.content{width:100%}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.stat{padding:13px}.stat strong{font-size:19px}.lower{grid-template-columns:1fr}.map-wrap{height:330px}.live{font-size:0}.live .dot{font-size:initial}.map-legend{gap:8px;left:8px;bottom:8px}}
+.lower{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin-top:15px}.card-title{font:700 14px Manrope;margin:0}.sub{font-size:11px;color:#829087;margin-top:4px}.options{padding:17px}.mode-row{display:flex;flex-wrap:wrap;gap:6px;margin:13px 0}.mode{flex:1;min-width:74px;border:1px solid var(--line);border-radius:9px;background:white;padding:8px 5px;font-size:10px;color:#68766e;font-weight:600}.mode.active{background:#edf6ea;border-color:#b7d8bc;color:#246843}.stat .good{color:#14744e}.stat .warn{color:#a86a12}.stat .bad{color:#b3412e}.no{color:#b3412e;font-weight:700}
+.chart{height:170px;position:relative;border-left:1px solid #e6ebe4;border-bottom:1px solid #e6ebe4;margin:11px 9px 18px 26px}.chart svg{position:absolute;inset:0;overflow:visible}.axis-y{position:absolute;left:-26px;top:50%;transform:rotate(-90deg) translateX(-50%);transform-origin:left;white-space:nowrap;font-size:9px;color:#8a958d}.axis-x{position:absolute;bottom:-17px;left:50%;font-size:9px;color:#8a958d}
+.route-list{padding:17px}.list-head{display:flex;justify-content:space-between;align-items:start}.count{font-size:10px;color:#708078}.stop{padding:12px 0;border-bottom:1px solid #f0f2ef}.stop:last-child{border:0}.stop-top{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center}.stop-num{width:24px;height:24px;border-radius:50%;background:#f2a338;color:white;display:grid;place-items:center;font-size:11px;font-weight:700}.stop-name{font-weight:700;font-size:12px}.stop-meta{font-size:10px;color:#829087;margin-top:2px}.stop-cost{text-align:right;font-weight:700;font-size:11px}.stop-cost small{display:block;font-weight:400;color:#849087;margin-top:2px}
+.poi-strip{margin:10px 0 2px 36px;display:grid;gap:7px}.poi-card{background:#f8fbf7;border:1px solid #e3ede2;border-radius:10px;padding:9px 11px}.poi-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px}.poi-name{font-weight:700;color:#1b3829}.poi-cat{font-size:9px;background:#e8f3e6;color:#236744;padding:2px 6px;border-radius:6px;font-weight:700}.poi-score{font-weight:800;color:#14744e;font-size:11px}.poi-reason{font-size:10px;color:#66766d;margin-top:3px}.asp-mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.asp-chip{font-size:9px;padding:2px 6px;border-radius:5px;background:#fff;border:1px solid #e2e9e1;color:#4f6257}
+.v4-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin-top:15px}.lab{padding:18px}.pill-row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}.pill{border:1px solid #dce6dc;background:#f7faf6;color:#355644;border-radius:20px;padding:5px 10px;font-size:11px;font-weight:600}.pill:hover{background:#e9f4e7;border-color:#9fc9a8}
+.absa-bars{display:grid;gap:8px;margin-top:12px}.bar-row{display:grid;grid-template-columns:122px 1fr 42px;gap:8px;align-items:center;font-size:11px}.bar-track{height:8px;background:#edf2ec;border-radius:6px;overflow:hidden}.bar-fill{height:100%;border-radius:6px;transition:width .3s}.bar-fill.pos{background:#188657}.bar-fill.neu{background:#d99a26}.bar-fill.neg{background:#d14334}
+.vision-preview{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#f4f7f4}.vision-preview img{display:block;width:100%;max-height:290px;object-fit:contain;background:#16201b}.vision-meta{padding:12px;display:grid;gap:8px}.vision-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.vkpi{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:10px;color:#73827a}.vkpi strong{display:block;font:800 15px Manrope;color:#173124;margin-top:2px}.det-list{display:flex;flex-wrap:wrap;gap:6px}.det-tag{font-size:10px;padding:4px 8px;border-radius:7px;font-weight:700}.det-tag.dmg{background:#fee9e7;color:#a52a1e}.det-tag.sgn{background:#e6f4f1;color:#0f5c52}.impact-box{background:#eef7ee;border:1px solid #cfe4d1;border-radius:9px;padding:9px 11px;font-size:11px;color:#1f4c34;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.table-card{margin-top:14px;padding:17px;overflow:auto}.table-head{display:flex;justify-content:space-between;align-items:start;margin-bottom:12px}.table{width:100%;border-collapse:collapse;font-size:10px;white-space:nowrap}.table th{text-align:left;color:#859189;font-weight:600;padding:9px;border-bottom:1px solid var(--line)}.table td{padding:9px;border-bottom:1px solid #f1f3f0;color:#526158}.badge{padding:4px 7px;background:#eef6ea;color:#36734e;border-radius:6px;font-size:9px;font-weight:700}.badge.warn{background:#fef3db;color:#995c0f}.badge.bad{background:#fde8e6;color:#b22e22}.empty{padding:22px;text-align:center;color:#86938a;font-size:12px}.toast{position:fixed;right:22px;bottom:22px;background:#173c2c;color:#fff;padding:12px 16px;border-radius:10px;z-index:2000;font-size:12px;box-shadow:var(--shadow);display:none}
+@media(max-width:1300px){.stats{grid-template-columns:repeat(3,1fr)}}@media(max-width:1080px){.layout{grid-template-columns:295px 1fr}.stats{grid-template-columns:repeat(2,1fr)}.lower,.v4-grid{grid-template-columns:1fr}.map-wrap{height:350px}}
+@media(max-width:760px){.topbar{padding:0 16px;height:62px}.nav{display:none}.page{padding:20px 14px 42px}.heading{align-items:start;flex-direction:column}.layout{display:flex;flex-direction:column}.panel{position:static;width:100%}.content{width:100%}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.poi-strip{margin-left:0}.vision-kpis{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<div class="shell">
+<div class="shell" id="top">
 <header class="topbar">
- <div class="brand"><div class="brand-mark">ϟ</div><div>YolEnerji<small>AKILLI ROTA PLANLAMA</small></div></div>
- <nav class="nav"><a class="active" href="#">Rota planla</a><a href="#stations">İstasyonlar</a><a href="#about">Veri ve yöntem</a></nav>
- <div class="top-right"><span class="live"><i class="dot"></i>Planlama sistemi hazır</span><div class="profile">YE</div></div>
+ <div class="brand"><div class="brand-mark">ϟ</div><div>YolEnerji v4<small>ROTA · TÜRKÇE NLP · YOLO ALGILAMA</small></div></div>
+ <nav class="nav">
+  <a class="active" href="#top">Rota &amp; Mola</a>
+  <a href="#absa-lab">NLP Duygu Analizi</a>
+  <a href="#vision-lab">YOLO Yol Algılama</a>
+  <a href="#compare">Karşılaştırma</a>
+ </nav>
+ <div class="top-right"><span class="live"><i class="dot"></i>Çok modlu sistem hazır</span><div class="profile">YE</div></div>
 </header>
 <main class="page">
- <div class="heading"><div><div class="eyebrow">Elektrikli yolculuk asistanı</div><h1>Yolculuğunu akıllıca planla.</h1><p>Süre, ücret, batarya yıpranması, karbon salımı ve istasyon arızası riskini birlikte gözeten şarj rotası.</p></div><div class="date-pill">◷ &nbsp; Veriler: senaryo anlık görüntüsü</div></div>
+ <div class="heading">
+  <div>
+   <div class="eyebrow">Çok Modlu Elektrikli Araç Yolculuk Platformu</div>
+   <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
+   <p>Fiziksel enerji/karbon/yıpranma rota optimizasyonu, Türkçe ABSA mola önerisi ve YOLOv8 yol hasarı &amp; trafik işareti algılama tek platformda.</p>
+  </div>
+  <div class="date-pill" id="world-badge">◷ &nbsp; v4 Çok Modlu Çekirdek</div>
+ </div>
  <div class="layout">
   <aside class="panel">
-   <div class="panel-head"><h2>Yolculuk bilgileri</h2><span class="tag">PLANLAYICI</span></div>
+   <div class="panel-head"><h2>Yolculuk &amp; Mola Ayarları</h2><span class="tag">PLANLAYICI v4</span></div>
    <div class="field"><label>ROTA SENARYOSU</label><select class="control" id="scenario"></select></div>
    <div class="field"><label>ARAÇ PROFİLİ</label><select class="control" id="vehicle"></select></div>
    <div class="field"><div class="range-line"><label>BAŞLANGIÇ ŞARJI</label><strong id="soc-label">%80</strong></div><input id="soc" type="range" min="20" max="100" step="5" value="80"></div>
@@ -43,53 +61,303 @@
     <div class="field"><label>VARIŞ ALT SINIRI</label><select class="control" id="floor"><option value="10">%10</option><option value="15" selected>%15</option><option value="20">%20</option><option value="25">%25</option><option value="30">%30</option></select></div>
     <div class="field"><label>KALKIŞ SAATİ</label><input class="control" id="hour" type="time" value="09:00"></div>
    </div>
-   <div class="field"><label>YOLCULUK AYI (SICAKLIK VE ŞEBEKE KARBONU)</label><select class="control" id="month"></select></div>
-   <div class="field"><label>ZAMANIN DEĞERİ (TL/SAAT)</label><input class="control" id="vot" type="number" min="0" step="50" value="300"></div>
-   <div class="field"><label>ROTA ÖNCELİĞİ</label><select class="control" id="mode"><option value="balanced">Dengeli (süre + ücret + yıpranma)</option><option value="fastest">En hızlı</option><option value="cheapest">En düşük maliyet</option><option value="greenest">En düşük karbon</option><option value="robust">Dayanıklı (yedek istasyonlu)</option></select></div>
-   <button class="primary" id="submit">⚡ &nbsp; Rotamı hesapla</button>
-   <p class="tiny">Tüketim; hız, eğim ve sıcaklıkla fiziksel modelden hesaplanır. Maliyet = şarj ücreti + batarya yıpranması. Varış olasılığı, istasyonların %15'inin kullanılamadığı 200 rastgele senaryodan çıkar. Tahminler mevcut yol ağı ve istasyon görüntüsüne dayanır. İstasyon durumu ve fiyatı yola çıkmadan operatör uygulamasından doğrulayın.</p>
+   <div class="field"><label>YOLCULUK AYI (SICAKLIK &amp; KARBON)</label><select class="control" id="month"></select></div>
+   <div class="two">
+    <div class="field"><label>ZAMAN DEĞERİ (TL/SA)</label><input class="control" id="vot" type="number" min="0" step="50" value="300"></div>
+    <div class="field"><label>MOLA PROFİLİ (NLP)</label><select class="control" id="break-profile"></select></div>
+   </div>
+   <div class="field"><label>ROTA ÖNCELİĞİ</label><select class="control" id="mode">
+    <option value="balanced">Dengeli (süre + ücret + yıpranma)</option>
+    <option value="comfort">Mola Kalitesi (Konfor · ABSA)</option>
+    <option value="fastest">En hızlı</option>
+    <option value="cheapest">En düşük maliyet</option>
+    <option value="greenest">En düşük karbon</option>
+    <option value="robust">Dayanıklı (yedek istasyonlu)</option>
+   </select></div>
+   <div class="field">
+    <div class="range-line"><label>YOLO YOL HASARI (RDI)</label><strong id="rdi-label">%0 (Temiz)</strong></div>
+    <input id="rdi" type="range" min="0" max="100" step="5" value="0">
+    <div class="range-line" style="margin-top:4px;font-size:10px"><span id="speed-limit-tag">Hız levhası: yok</span><a href="#vision-lab" style="color:var(--green);text-decoration:none;font-weight:700">YOLO'dan al ↓</a></div>
+   </div>
+   <button class="primary" id="submit">⚡ &nbsp; Rotayı &amp; Molaları Hesapla</button>
+   <p class="tiny">Tüketim; hız, eğim, sıcaklık ve YOLO yol hasarı katsayısıyla (crr) hesaplanır. Mola önerileri Türkçe ABSA (BERTurk/baz çizgi) ve mola süresi uyumuyla sıralanır.</p>
   </aside>
+
   <section class="content">
    <div class="stats">
     <div class="card stat"><div class="stat-top">TOPLAM YOLCULUK <span class="stat-icon">◷</span></div><strong id="duration">—</strong><small id="drive-sub">sürüş + duraklar</small></div>
-    <div class="card stat"><div class="stat-top">ŞARJ ÜCRETİ <span class="stat-icon">₺</span></div><strong id="cost">—</strong><small id="stop-count">tarife verisine bağlı tahmin</small></div>
-    <div class="card stat"><div class="stat-top">BATARYA YIPRANMASI <span class="stat-icon">◔</span></div><strong id="wear">—</strong><small id="wear-sub">kapasite kaybının TL karşılığı</small></div>
-    <div class="card stat"><div class="stat-top">ŞEBEKE KARBONU <span class="stat-icon">☁</span></div><strong id="co2">—</strong><small id="co2-sub">şarj elektriğinin yaşam döngüsü salımı</small></div>
+    <div class="card stat"><div class="stat-top">ŞARJ ÜCRETİ <span class="stat-icon">₺</span></div><strong id="cost">—</strong><small id="stop-count">tarife tahmini</small></div>
+    <div class="card stat"><div class="stat-top">BATARYA YIPRANMASI <span class="stat-icon">◔</span></div><strong id="wear">—</strong><small id="wear-sub">kapasite kaybı</small></div>
+    <div class="card stat"><div class="stat-top">ŞEBEKE KARBONU <span class="stat-icon">☁</span></div><strong id="co2">—</strong><small id="co2-sub">yaşam döngüsü CO2e</small></div>
     <div class="card stat"><div class="stat-top">VARIŞ OLASILIĞI <span class="stat-icon">✓</span></div><strong id="reliab">—</strong><small id="reliab-sub">istasyon arızası altında</small></div>
-    <div class="card stat"><div class="stat-top">VARIŞ ŞARJI <span class="stat-icon">ϟ</span></div><strong id="arrival">—</strong><small id="arrival-sub">model tahmini</small></div>
+    <div class="card stat"><div class="stat-top">MOLA KALİTESİ (NLP) <span class="stat-icon">★</span></div><strong id="break-q">—</strong><small id="arrival-sub">varış şarjı &amp; ABSA</small></div>
    </div>
-   <div class="card map-card"><div class="map-head"><h2 id="route-title">Rota haritası</h2><span id="route-distance">OSRM yol ağı</span></div><div class="map-wrap"><div id="map"></div><div class="map-legend"><span class="legend-item"><i class="legend-line"></i>Rota</span><span class="legend-item"><i class="legend-dot"></i>Aday istasyon</span><span class="legend-item"><i class="legend-dot sel"></i>Şarj durağı</span></div></div></div>
-   <div class="data-alert" id="alert"><span class="alert-icon">ⓘ</span><div><b>Veri kapsamı ve fiyat bilgisi</b><span id="alert-text">Yolculuğu hesaplayınca bu senaryonun istasyon sayısı, veri yaşı ve fiyat belirsizliği burada gösterilir.</span> &nbsp; <a href="https://lisans.epdk.gov.tr/epvys-web/faces/pages/lisans/elektrikSarjAgiIsletmeci/sarjIstasyonuOzetSorgula.xhtml" target="_blank" rel="noopener">EPDK resmî istasyon listesi ↗</a></div></div>
+
+   <div class="card map-card">
+    <div class="map-head"><h2 id="route-title">Rota haritası</h2><span id="route-distance">OSRM yol ağı</span></div>
+    <div class="map-wrap">
+     <div id="map"></div>
+     <div class="map-legend">
+      <span class="legend-item"><i class="legend-line"></i>Rota</span>
+      <span class="legend-item"><i class="legend-dot"></i>Aday istasyon</span>
+      <span class="legend-item"><i class="legend-dot sel"></i>Şarj durağı</span>
+      <span class="legend-item"><i class="legend-dot risk"></i>YOLO Yol Riski / Levha</span>
+     </div>
+    </div>
+   </div>
+
+   <div class="data-alert" id="alert"><span class="alert-icon">ⓘ</span><div><b>Veri kapsamı ve model şeffaflığı</b><span id="alert-text">Yolculuk hesaplanınca istasyon verisi, sıcaklık, karbon, ABSA ve YOLO yol durumu özeti burada gösterilir.</span> &nbsp; <a href="https://lisans.epdk.gov.tr/epvys-web/faces/pages/lisans/elektrikSarjAgiIsletmeci/sarjIstasyonuOzetSorgula.xhtml" target="_blank" rel="noopener">EPDK resmî listesi ↗</a></div></div>
+
    <div class="lower">
-    <div class="card options"><h3 class="card-title">Süre, maliyet ve karbon seçenekleri</h3><div class="sub">Pareto seçenekleri: hiçbiri diğerinden aynı anda daha hızlı, daha ucuz ve daha az salımlı değildir. Nokta büyüdükçe CO2 artar.</div><div class="mode-row"><button class="mode active" data-mode="balanced">Dengeli</button><button class="mode" data-mode="fastest">En hızlı</button><button class="mode" data-mode="cheapest">En ucuz</button><button class="mode" data-mode="greenest">En yeşil</button><button class="mode" data-mode="robust">Dayanıklı</button></div><div class="chart" id="chart"><span class="axis-y">Ücret + yıpranma (TL)</span><span class="axis-x">Toplam süre (dk)</span><svg id="plot"></svg></div></div>
-    <div class="card route-list"><div class="list-head"><div><h3 class="card-title">Önerilen şarj durakları</h3><div class="sub">Şarj miktarı ve istasyon bilgisi</div></div><span class="count" id="stop-summary"></span></div><div id="stops"><div class="empty">Rota hesaplanıyor…</div></div></div>
+    <div class="card options">
+     <h3 class="card-title">Süre, maliyet, karbon ve mola seçenekleri</h3>
+     <div class="sub">Pareto cephesi: nokta büyüdükçe CO2 artar. "Mola" seçeneği benzer süreli rotalar arasından ABSA mola kalitesi en yüksek olanı seçer.</div>
+     <div class="mode-row">
+      <button class="mode active" data-mode="balanced">Dengeli</button>
+      <button class="mode" data-mode="comfort">Mola (ABSA)</button>
+      <button class="mode" data-mode="fastest">En hızlı</button>
+      <button class="mode" data-mode="cheapest">En ucuz</button>
+      <button class="mode" data-mode="greenest">En yeşil</button>
+      <button class="mode" data-mode="robust">Dayanıklı</button>
+     </div>
+     <div class="chart" id="chart"><span class="axis-y">Ücret + yıpranma (TL)</span><span class="axis-x">Toplam süre (dk)</span><svg id="plot"></svg></div>
+    </div>
+    <div class="card route-list">
+     <div class="list-head"><div><h3 class="card-title">Şarj durakları &amp; Kişiselleştirilmiş Mola Önerileri</h3><div class="sub">Her durağın bekleme+şarj süresine, varış saatine ve Türkçe ABSA yorum puanlarına göre ilk 3 mekân.</div></div><span class="count" id="stop-summary"></span></div>
+     <div id="stops"><div class="empty">Rota hesaplanıyor…</div></div>
+    </div>
    </div>
-   <div class="card table-card" id="compare"><div class="table-head"><div><h3 class="card-title">Yöntem karşılaştırması</h3><div class="sub">Tüm planlar aynı fiziksel tüketim, karbon ve yıpranma modeliyle değerlendirilir. (c), projenin önceki sürümüdür.</div></div><span class="tag" id="world-tag">—</span></div><table class="table"><thead><tr><th>STRATEJİ</th><th>SÜRE</th><th>ÜCRET</th><th>YIPRANMA</th><th>CO2</th><th>VARIŞ ŞARJI</th><th>VARIŞ OLASILIĞI</th><th>DURUM</th></tr></thead><tbody id="compare-rows"><tr><td colspan="8" class="empty">Hesaplama bekleniyor.</td></tr></tbody></table></div>
+
+   <div class="v4-grid">
+    <div class="card lab" id="absa-lab">
+     <div class="list-head"><div><h3 class="card-title">Türkçe ABSA Duygu Analizi Laboratuvarı</h3><div class="sub">Mola mekânı yorumunu 5 boyutta (temizlik, yemek/kahve, fiyat, servis, ortam) canlı analiz eder.</div></div><span class="tag" id="absa-backend-tag">ABSA</span></div>
+     <div class="pill-row">
+      <button class="pill" data-review="Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.">Karışık yorum (zıtlık)</button>
+      <button class="pill" data-review="Yemekler çok lezzetli, ortam ferah ve aile için güvenli, personel güler yüzlü ve fiyatlar makul.">Olumlu tesis yorumu</button>
+      <button class="pill" data-review="Tuvaletler temiz değildi, hiç memnun kalmadık. Kahve soğuk geldi ve otopark karanlıktı.">Olumsuzluk (değil/hiç)</button>
+     </div>
+     <textarea class="control" id="review-input" rows="3" placeholder="Türkçe bir dinlenme tesisi / kafe yorumu yazın...">Kahvesi çok güzel ve tazeydi ama tuvaletler çok kirli, fiyatlar da aşırı pahalı.</textarea>
+     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;gap:10px">
+      <span id="absa-overall" class="badge">Analiz bekleniyor</span>
+      <button class="secondary" id="analyze-btn">ABSA ile Analiz Et</button>
+     </div>
+     <div class="absa-bars" id="absa-bars"></div>
+    </div>
+
+    <div class="card lab" id="vision-lab">
+     <div class="list-head"><div><h3 class="card-title">YOLO Dashcam Yol Hasarı &amp; Trafik İşareti Algılama</h3><div class="sub">RDD2022 yol hasarı (çukur/çatlak) ve trafik işareti tespiti; doğrudan fiziksel enerji modeline (crr, hız) bağlanır.</div></div><span class="tag" id="vision-backend-tag">YOLO / CV</span></div>
+     <div class="pill-row" id="sample-scenes"></div>
+     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="road-file" accept="image/*" style="font-size:11px;flex:1">
+      <button class="secondary" id="upload-road-btn">Yüklenen Fotoğrafı Analiz Et</button>
+     </div>
+     <div class="vision-preview" id="vision-preview" style="display:none">
+      <img id="vision-img" alt="YOLO tespit çıktısı">
+      <div class="vision-meta">
+       <div class="vision-kpis">
+        <div class="vkpi">YOL HASAR İNDEKSİ (RDI)<strong id="v-rdi">—</strong></div>
+        <div class="vkpi">TESPİT EDİLEN HIZ LEVHASI<strong id="v-speed">—</strong></div>
+        <div class="vkpi">HASAR / LEVHA SAYISI<strong id="v-counts">—</strong></div>
+       </div>
+       <div class="det-list" id="v-dets"></div>
+       <div class="impact-box" id="v-impact">
+        <span id="v-impact-text">Fiziksel enerji etkisi hesaplanıyor…</span>
+        <button class="secondary" id="apply-road-btn">Rotaya &amp; Enerjiye Uygula ⚡</button>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div>
+
+   <div class="card table-card" id="compare"><div class="table-head"><div><h3 class="card-title">Yöntem karşılaştırması</h3><div class="sub">Tüm planlar aynı fiziksel tüketim, yol hasarı (RDI), karbon ve yıpranma modeliyle değerlendirilir.</div></div><span class="tag" id="world-tag">—</span></div><table class="table"><thead><tr><th>STRATEJİ</th><th>SÜRE</th><th>ÜCRET</th><th>YIPRANMA</th><th>CO2</th><th>VARIŞ ŞARJI</th><th>VARIŞ OLASILIĞI</th><th>DURUM</th></tr></thead><tbody id="compare-rows"><tr><td colspan="8" class="empty">Hesaplama bekleniyor.</td></tr></tbody></table></div>
    <div class="card table-card" id="stations"><div class="table-head"><div><h3 class="card-title">Rota üzerindeki istasyonlar</h3><div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görün.</div></div><span class="tag" id="station-count">0 istasyon</span></div><table class="table"><thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead><tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody></table></div>
-   <div class="sub" id="about" style="text-align:center;margin:20px 0">Yol ve harita verisi © OpenStreetMap katkıcıları · Harita © OpenStreetMap contributors · Bekleme profili simülasyondur · Sıcaklık: ERA5 (Open-Meteo) · Karbon: EPİAŞ + IPCC AR5 ya da TR 2023 ortalaması · Yıpranma: BNEF 2025, Wang ve ark. 2011 · Bu araç canlı navigasyon değildir.</div>
+   <div class="sub" id="about" style="text-align:center;margin:20px 0">YolEnerji v4 · Yol/POI: © OpenStreetMap (ODbL), OSRM · Sıcaklık: ERA5 · Karbon: EPİAŞ + IPCC AR5 · NLP: BERTurk ABSA + Türkçe Baz Çizgi · CV: YOLOv8 RDD2022 + TTVS · Akademik simülasyon aracıdır.</div>
   </section>
  </div>
 </main></div><div class="toast" id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const $=id=>document.getElementById(id);let map,routeLayer,markers=[],currentMode='balanced',lastPayload;
-const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];const labels={'istanbul-ankara':'İstanbul → Ankara','istanbul-izmir':'İstanbul → İzmir','ankara-antalya':'Ankara → Antalya','bursa-ankara':'Bursa → Ankara'};
+const $=id=>document.getElementById(id);
+let map,routeLayer,markers=[],currentMode='balanced',lastPayload,lastData,detectedSpeedLimit=null,lastVision=null;
+const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+const labels={'istanbul-ankara':'İstanbul → Ankara','istanbul-izmir':'İstanbul → İzmir','ankara-antalya':'Ankara → Antalya','bursa-ankara':'Bursa → Ankara'};
 function notify(msg){const t=$('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 function fmt(n,d=0){return Number(n||0).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function timeText(min){return Math.floor(min/60)+' sa '+Math.round(min%60)+' dk'}
+function pct(x){return x==null?'—':'%'+fmt(100*x)}
 function initMap(){map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([39,35],6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map)}
 function clearMap(){if(routeLayer)map.removeLayer(routeLayer);markers.forEach(m=>map.removeLayer(m));markers=[]}
-function drawMap(data){clearMap();if(data.geometry?.length>1){routeLayer=L.polyline(data.geometry,{color:'#14744e',weight:5,opacity:.9,lineCap:'round'}).addTo(map);map.fitBounds(routeLayer.getBounds().pad(.13))}
-const selected=data.stations.filter(s=>s.selected);data.stations.forEach(s=>{const chosen=s.selected;const m=L.circleMarker([s.lat,s.lon],{radius:chosen?8:5,color:chosen?'#fff':'#fff',weight:2,fillColor:chosen?'#f2a338':'#4b9d70',fillOpacity:.95}).addTo(map);m.bindPopup('<b>'+s.name+'</b><br>'+s.operator+' · '+(s.dc?'DC':'AC')+' '+fmt(s.power_kw)+' kW<br>'+s.connectors.join(', ')+'<br>Model fiyatı: '+fmt(s.price,2)+' ₺/kWh<br>Kaynak: '+s.source+'<br>Veri yaşı: '+(s.data_age_days==null?'bilinmiyor':fmt(s.data_age_days)+' gün'));markers.push(m)});if(!data.geometry?.length)map.setView([39,35],6)}
-function renderStops(data){const list=$('stops');$('stop-summary').textContent=data.stops.length+' durak';if(!data.stops.length){list.innerHTML='<div class="empty">Bu rota için şarj durağı gerekmiyor.</div>';return}
-list.innerHTML=data.stops.map((s,i)=>'<div class="stop"><div class="stop-num">'+(i+1)+'</div><div><div class="stop-name">'+s['İstasyon']+'</div><div class="stop-meta">'+s['Operatör']+' · '+s['Tür']+' '+fmt(s['Güç (kW)'])+' kW · '+fmt(s['Enerji (kWh)'],1)+' kWh</div><div class="stop-meta">Şarj '+fmt(s['Şarj (dk)'])+' dk · bekleme '+fmt(s['Bekleme (dk)'])+' dk · çıkış şarjı %'+fmt(s['Çıkış SoC (%)'])+'</div></div><div class="stop-cost">'+fmt(s['Ücret (TL)'])+' ₺<small>'+fmt(s['Birim fiyat (TL/kWh)'],2)+' ₺/kWh · yıpr. '+fmt(s['Yıpranma (TL)'])+' ₺</small><small>'+fmt(s['CO2 (kg)'],1)+' kg CO2 · '+fmt(s['Şebeke (gCO2/kWh)'])+' g/kWh</small></div></div>').join('')}
-function renderChart(rows){const svg=$('plot'),w=$('chart').clientWidth||360,h=$('chart').clientHeight||165;svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='';if(!rows.length)return;const xs=rows.map(x=>x['Süre (dk)']),ys=rows.map(x=>x['Maliyet (TL)']),cs=rows.map(x=>x['CO2 (kg)']),cmin=Math.min(...cs),cmax=Math.max(...cs),xmin=Math.min(...xs),xmax=Math.max(...xs)||xmin+1,ymin=Math.min(...ys),ymax=Math.max(...ys)||ymin+1;rows.forEach(r=>{const x=7+(r['Süre (dk)']-xmin)/(xmax-xmin||1)*(w-14),y=h-7-(r['Maliyet (TL)']-ymin)/(ymax-ymin||1)*(h-14);const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',(r['Seçilen']?2:0)+3.5+3.5*(r['CO2 (kg)']-cmin)/((cmax-cmin)||1));c.setAttribute('fill',r['Seçilen']?'#f2a338':'#318258');c.setAttribute('stroke','#fff');c.setAttribute('stroke-width','2');const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=fmt(r['Süre (dk)'])+' dk · ücret '+fmt(r['Ücret (TL)'])+' ₺ + yıpranma '+fmt(r['Yıpranma (TL)'])+' ₺ · '+fmt(r['CO2 (kg)'],1)+' kg CO2 · '+r['Durak']+' durak';c.appendChild(title);svg.appendChild(c)})}
-function renderStations(data){$('station-count').textContent=data.stations.length+' istasyon';$('station-rows').innerHTML=data.stations.map(s=>'<tr><td><b>'+s.name+'</b>'+(s.selected?' <span class="badge">önerilen</span>':'')+'</td><td>'+s.operator+'</td><td>'+(s.dc?'DC':'AC')+' · '+fmt(s.power_kw)+' kW</td><td>'+s.connectors.join(', ')+'</td><td>'+fmt(s.price,2)+' ₺/kWh</td><td>'+(s.data_age_days==null?'—':fmt(s.data_age_days)+' gün')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">Bu koridorda kayıtlı aday istasyon bulunamadı.</td></tr>'}
-function pct(x){return x==null?'—':'%'+fmt(100*x)}
-function renderCompare(data){const w=data.world;$('world-tag').textContent=MONTHS[w.month-1]+' · '+fmt(w.temp_c,1)+' °C';$('compare-rows').innerHTML=(data.baselines||[]).map(b=>'<tr><td><b>'+b['Strateji']+'</b></td><td>'+(b['Süre (dk)']==null?'—':timeText(b['Süre (dk)']))+'</td><td>'+(b['Ücret (TL)']==null?'—':fmt(b['Ücret (TL)'])+' ₺')+'</td><td>'+(b['Yıpranma (TL)']==null?'—':fmt(b['Yıpranma (TL)'])+' ₺')+'</td><td>'+(b['CO2 (kg)']==null?'—':fmt(b['CO2 (kg)'],1)+' kg')+'</td><td>'+(b['Varış SoC (%)']==null?'—':'%'+fmt(b['Varış SoC (%)']))+'</td><td>'+(b['Varış olasılığı (%)']==null?'—':'%'+fmt(b['Varış olasılığı (%)']))+'</td><td>'+(b['Uygulanabilir']?'<span class="badge">güvenli</span>':'<span class="no">'+(b['Not']||'uygulanamaz')+'</span>')+'</td></tr>').join('')}
-function render(data){if(!data.feasible){notify(data.message);$('stops').innerHTML='<div class="empty">'+data.message+'</div>';return}const c=data.chosen;$('duration').textContent=timeText(c.total_min);$('drive-sub').textContent='sürüş '+timeText(c.drive_min)+' · bekleme '+fmt(c.wait_min)+' dk';const w=data.world,rel=c.reliability||{};$('cost').textContent=fmt(c.fee_try)+' ₺';$('stop-count').textContent=fmt(c.stops)+' şarj durağı · '+fmt(c.grid_kwh,1)+' kWh';$('wear').textContent=fmt(c.wear_try)+' ₺';$('wear-sub').textContent='toplam maliyet '+fmt(c.cost_try)+' ₺ (ücret + yıpranma)';$('co2').textContent=fmt(c.co2_kg,1)+' kg';$('co2-sub').textContent=(w.carbon_hourly?'EPİAŞ saatlik karışım':'TR ortalaması, saatten bağımsız')+' · CO2e';$('reliab').textContent=pct(rel.success);$('reliab').className=rel.success>=.95?'good':(rel.success>=.85?'warn':'bad');$('reliab-sub').textContent='istasyonların %'+fmt(100*w.p_fail)+'\'i kullanılamazsa · P95 '+(rel.p95_min==null?'—':timeText(rel.p95_min));$('arrival').textContent='%'+fmt(c.arrival_soc);$('arrival-sub').textContent=fmt(w.temp_c,1)+' °C · '+(w.elevation?'eğim dahil':'eğim verisi yok');$('route-title').textContent=(labels[lastPayload.scenario]||lastPayload.scenario)+' rotası';$('route-distance').textContent=fmt(data.meta.route_km)+' km · '+data.meta.station_count+' aday istasyon';const ages=data.stations.map(x=>x.data_age_days).filter(x=>x!=null),age=ages.length?Math.max(...ages):null;const defaults=data.stations.filter(x=>(x.source||'').includes('tarife: varsayılan')).length;const assumed=data.stations.filter(x=>(x.source||'').includes('güç varsayımı')).length;const fetched=data.meta.snapshot_fetched_at?new Date(data.meta.snapshot_fetched_at).toLocaleDateString('tr-TR'):'çekim tarihi manifestte yok';const cutoff=data.meta.source_data_cutoff?new Date(data.meta.source_data_cutoff).toLocaleDateString('tr-TR'):'kaynak veri kesim tarihi bilinmiyor';$('alert-text').textContent=data.meta.station_count+' aday istasyon. Görüntü '+fetched+' tarihinde çekilmiş; OSM kaynak verisi '+cutoff+' zaman damgalı. Kayıtların etiket yaşı '+(age==null?'bilinmiyor':'en fazla '+age+' güne kadar')+'. '+(defaults?defaults+' istasyonda varsayılan fiyat kullanılıyor. ':'')+(assumed?assumed+' istasyonda güç bilgisi eksik ve model varsayılan güç kullanıyor. ':'')+'Sıcaklık kaynağı: '+w.temp_source+'. Karbon kaynağı: '+w.carbon_source+'. '+(w.elevation?'':'Bu ağ için yükseklik verisi henüz yok; eğim etkisi hesaba girmedi. ')+'Fiyatlar canlı veya operatörce doğrulanmış değildir; bekleme profili sentetiktir. Güncel fiyatı ve müsaitliği operatör uygulamasından teyit edin.';lastData=data;renderStops(data);renderChart(data.pareto||[]);renderCompare(data);renderStations(data);drawMap(data)}
-async function calculate(){const [h,m]=$('hour').value.split(':').map(Number);lastPayload={scenario:$('scenario').value,vehicle:$('vehicle').value,soc:Number($('soc').value),arrival_floor:Number($('floor').value),departure_hour:h+m/60,month:Number($('month').value),time_value:Number($('vot').value),mode:currentMode};const b=$('submit');b.disabled=true;b.textContent='Rota hesaplanıyor…';try{const res=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastPayload)});const data=await res.json();if(!res.ok)throw Error(data.error||'Plan hesaplanamadı');render(data)}catch(e){notify(e.message);console.error(e)}finally{b.disabled=false;b.innerHTML='⚡ &nbsp; Rotamı hesapla'}}
-async function boot(){initMap();try{const r=await fetch('/api/config'),cfg=await r.json();$('scenario').innerHTML=cfg.scenarios.map(s=>'<option value="'+s+'">'+(labels[s]||s)+'</option>').join('');if(cfg.default_scenario)$('scenario').value=cfg.default_scenario;$('vehicle').innerHTML=cfg.profiles.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('');$('vehicle').value='orta';$('month').innerHTML=MONTHS.map((n,i)=>'<option value="'+(i+1)+'">'+n+'</option>').join('');$('month').value=String(new Date().getMonth()+1);calculate()}catch(e){notify('API bağlantısı kurulamadı. Sunucuyu python api.py ile başlatın.');console.error(e)}}
-$('soc').addEventListener('input',e=>$('soc-label').textContent='%'+e.target.value);$('submit').addEventListener('click',calculate);$('mode').addEventListener('change',e=>{currentMode=e.target.value;document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===currentMode));calculate()});document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>{$('mode').value=b.dataset.mode;currentMode=b.dataset.mode;document.querySelectorAll('.mode').forEach(x=>x.classList.toggle('active',x===b));calculate()}));let lastData;window.addEventListener('resize',()=>{if(lastData)renderChart(lastData.pareto||[])});boot();
+function drawMap(data){
+  clearMap();
+  if(data.geometry?.length>1){routeLayer=L.polyline(data.geometry,{color:'#14744e',weight:5,opacity:.9,lineCap:'round'}).addTo(map);map.fitBounds(routeLayer.getBounds().pad(.13))}
+  data.stations.forEach(s=>{
+    const chosen=s.selected;
+    const m=L.circleMarker([s.lat,s.lon],{radius:chosen?8:5,color:'#fff',weight:2,fillColor:chosen?'#f2a338':'#4b9d70',fillOpacity:.95}).addTo(map);
+    m.bindPopup('<b>'+s.name+'</b><br>'+s.operator+' · '+(s.dc?'DC':'AC')+' '+fmt(s.power_kw)+' kW<br>'+s.connectors.join(', ')+'<br>Model fiyatı: '+fmt(s.price,2)+' ₺/kWh<br>Kaynak: '+s.source);
+    markers.push(m);
+  });
+  (data.road_markers||[]).forEach(rm=>{
+    const col=rm.severity==='yüksek'?'#dc2626':(rm.severity==='orta'?'#d97706':'#0f766e');
+    const m=L.circleMarker([rm.lat,rm.lon],{radius:9,color:'#fff',weight:2.5,fillColor:col,fillOpacity:.92}).addTo(map);
+    m.bindPopup('<b>⚠ '+rm.label+'</b><br>Yuvarlanma direnci çarpanı: ×'+fmt(rm.crr_multiplier,2));
+    markers.push(m);
+  });
+  if(!data.geometry?.length)map.setView([39,35],6);
+}
+function renderStops(data){
+  const list=$('stops');$('stop-summary').textContent=data.stops.length+' durak';
+  if(!data.stops.length){list.innerHTML='<div class="empty">Bu rota için şarj durağı gerekmiyor.</div>';return}
+  const recList=data.stop_recommendations||[];
+  list.innerHTML=data.stops.map((s,i)=>{
+    const recBlock=recList[i];
+    const pois=(recBlock?.recommendations||[]).map(p=>{
+      const chips=Object.values(p.aspects||{}).map(a=>'<span class="asp-chip">'+a.label.split(' & ')[0]+' <b>%'+a.pct+'</b></span>').join('');
+      return '<div class="poi-card"><div class="poi-head"><span><span class="poi-name">'+p.name+'</span> <span class="poi-cat">'+p.category_label+'</span></span><span class="poi-score">★ %'+p.score_pct+'</span></div><div class="poi-reason">'+p.reason+'</div><div class="asp-mini">'+chips+'</div></div>';
+    }).join('');
+    return '<div class="stop"><div class="stop-top"><div class="stop-num">'+(i+1)+'</div><div><div class="stop-name">'+s['İstasyon']+'</div><div class="stop-meta">'+s['Operatör']+' · '+s['Tür']+' '+fmt(s['Güç (kW)'])+' kW · Varış '+s['Varış saati']+' · '+fmt(s['Enerji (kWh)'],1)+' kWh</div><div class="stop-meta">Şarj '+fmt(s['Şarj (dk)'])+' dk · bekleme '+fmt(s['Bekleme (dk)'])+' dk · çıkış %'+fmt(s['Çıkış SoC (%)'])+'</div></div><div class="stop-cost">'+fmt(s['Ücret (TL)'])+' ₺<small>yıpr. '+fmt(s['Yıpranma (TL)'])+' ₺ · '+fmt(s['CO2 (kg)'],1)+' kg CO2</small></div></div>'+(pois?'<div class="poi-strip">'+pois+'</div>':'')+'</div>';
+  }).join('');
+}
+function renderChart(rows){
+  const svg=$('plot'),w=$('chart').clientWidth||360,h=$('chart').clientHeight||170;
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='';
+  if(!rows.length)return;
+  const xs=rows.map(x=>x['Süre (dk)']),ys=rows.map(x=>x['Maliyet (TL)']),cs=rows.map(x=>x['CO2 (kg)']),cmin=Math.min(...cs),cmax=Math.max(...cs),xmin=Math.min(...xs),xmax=Math.max(...xs)||xmin+1,ymin=Math.min(...ys),ymax=Math.max(...ys)||ymin+1;
+  rows.forEach(r=>{
+    const x=7+(r['Süre (dk)']-xmin)/(xmax-xmin||1)*(w-14),y=h-7-(r['Maliyet (TL)']-ymin)/(ymax-ymin||1)*(h-14);
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',x);c.setAttribute('cy',y);
+    c.setAttribute('r',(r['Seçilen']?2.2:0)+3.5+3.5*(r['CO2 (kg)']-cmin)/((cmax-cmin)||1));
+    c.setAttribute('fill',r['Seçilen']?'#f2a338':'#318258');c.setAttribute('stroke','#fff');c.setAttribute('stroke-width','2');
+    const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+    title.textContent=fmt(r['Süre (dk)'])+' dk · '+fmt(r['Maliyet (TL)'])+' ₺ · '+fmt(r['CO2 (kg)'],1)+' kg CO2 · Mola %'+fmt(r['Mola Kalitesi (%)']);
+    c.appendChild(title);svg.appendChild(c);
+  });
+}
+function renderStations(data){
+  $('station-count').textContent=data.stations.length+' istasyon';
+  $('station-rows').innerHTML=data.stations.map(s=>'<tr><td><b>'+s.name+'</b>'+(s.selected?' <span class="badge">önerilen</span>':'')+'</td><td>'+s.operator+'</td><td>'+(s.dc?'DC':'AC')+' · '+fmt(s.power_kw)+' kW</td><td>'+s.connectors.join(', ')+'</td><td>'+fmt(s.price,2)+' ₺/kWh</td><td>'+(s.data_age_days==null?'—':fmt(s.data_age_days)+' gün')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">Aday istasyon bulunamadı.</td></tr>';
+}
+function renderCompare(data){
+  const w=data.world;
+  $('world-tag').textContent=MONTHS[w.month-1]+' · '+fmt(w.temp_c,1)+' °C · RDI %'+fmt((w.road_rdi||0)*100);
+  $('compare-rows').innerHTML=(data.baselines||[]).map(b=>'<tr><td><b>'+b['Strateji']+'</b></td><td>'+(b['Süre (dk)']==null?'—':timeText(b['Süre (dk)']))+'</td><td>'+(b['Ücret (TL)']==null?'—':fmt(b['Ücret (TL)'])+' ₺')+'</td><td>'+(b['Yıpranma (TL)']==null?'—':fmt(b['Yıpranma (TL)'])+' ₺')+'</td><td>'+(b['CO2 (kg)']==null?'—':fmt(b['CO2 (kg)'],1)+' kg')+'</td><td>'+(b['Varış SoC (%)']==null?'—':'%'+fmt(b['Varış SoC (%)']))+'</td><td>'+(b['Varış olasılığı (%)']==null?'—':'%'+fmt(b['Varış olasılığı (%)']))+'</td><td>'+(b['Uygulanabilir']?'<span class="badge">güvenli</span>':'<span class="no">'+(b['Not']||'uygulanamaz')+'</span>')+'</td></tr>').join('');
+}
+function render(data){
+  if(!data.feasible){notify(data.message);$('stops').innerHTML='<div class="empty">'+data.message+'</div>';return}
+  const c=data.chosen,w=data.world,rel=c.reliability||{};
+  $('duration').textContent=timeText(c.total_min);$('drive-sub').textContent='sürüş '+timeText(c.drive_min)+' · bekleme '+fmt(c.wait_min)+' dk';
+  $('cost').textContent=fmt(c.fee_try)+' ₺';$('stop-count').textContent=fmt(c.stops)+' durak · '+fmt(c.grid_kwh,1)+' kWh';
+  $('wear').textContent=fmt(c.wear_try)+' ₺';$('wear-sub').textContent='toplam '+fmt(c.cost_try)+' ₺ (ücret + yıpranma)';
+  $('co2').textContent=fmt(c.co2_kg,1)+' kg';$('co2-sub').textContent=(w.carbon_hourly?'EPİAŞ saatlik':'TR 2023 ort.')+' · CO2e';
+  $('reliab').textContent=pct(rel.success);$('reliab').className=rel.success>=.95?'good':(rel.success>=.85?'warn':'bad');
+  $('reliab-sub').textContent='%'+fmt(100*w.p_fail)+' arızada · P95 '+(rel.p95_min==null?'—':timeText(rel.p95_min));
+  $('break-q').textContent=c.break_quality==null?'—':'%'+fmt(100*c.break_quality);
+  $('arrival-sub').textContent='varış SoC %'+fmt(c.arrival_soc)+' · crr ×'+fmt(w.crr_multiplier||1,2);
+  $('route-title').textContent=(labels[lastPayload.scenario]||lastPayload.scenario)+' rotası';
+  $('route-distance').textContent=fmt(data.meta.route_km)+' km · '+data.meta.station_count+' istasyon'+(w.road_rdi>0?' · ⚠ RDI %'+fmt(w.road_rdi*100):'');
+  $('world-badge').textContent='◷ '+MONTHS[w.month-1]+' · '+fmt(w.temp_c,1)+' °C · '+(w.absa_backend||'ABSA');
+  $('absa-backend-tag').textContent=w.absa_backend||'ABSA';
+  $('alert-text').textContent=data.meta.station_count+' aday istasyon · Sıcaklık: '+w.temp_source+' · Karbon: '+w.carbon_source+' · ABSA motoru: '+(w.absa_backend||'—')+' · Yol durumu: RDI %'+fmt((w.road_rdi||0)*100)+(w.speed_limit_kmh?' (hız levhası '+fmt(w.speed_limit_kmh)+' km/s)':'')+' (yuvarlanma direnci ×'+fmt(w.crr_multiplier||1,2)+').';
+  lastData=data;renderStops(data);renderChart(data.pareto||[]);renderCompare(data);renderStations(data);drawMap(data);
+}
+async function calculate(){
+  const [h,m]=$('hour').value.split(':').map(Number);
+  lastPayload={
+    scenario:$('scenario').value,vehicle:$('vehicle').value,soc:Number($('soc').value),
+    arrival_floor:Number($('floor').value),departure_hour:h+m/60,month:Number($('month').value),
+    time_value:Number($('vot').value),mode:currentMode,break_profile:$('break-profile').value,
+    road_rdi:Number($('rdi').value)/100,speed_limit_kmh:detectedSpeedLimit
+  };
+  const b=$('submit');b.disabled=true;b.textContent='Hesaplanıyor…';
+  try{
+    const res=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastPayload)});
+    const data=await res.json();if(!res.ok)throw Error(data.error||'Plan hesaplanamadı');
+    render(data);
+  }catch(e){notify(e.message);console.error(e)}finally{b.disabled=false;b.innerHTML='⚡ &nbsp; Rotayı &amp; Molaları Hesapla'}
+}
+async function runABSA(){
+  const text=$('review-input').value.trim();if(!text)return;
+  try{
+    const res=await fetch('/api/analyze-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+    const d=await res.json();if(!res.ok)throw Error(d.error);
+    const polMap={positive:['Olumlu','badge'],neutral:['Nötr','badge warn'],negative:['Olumsuz','badge bad']};
+    const [lbl,cls]=polMap[d.overall_polarity]||['Nötr','badge'];
+    $('absa-overall').className=cls;$('absa-overall').textContent='Genel: '+lbl+' (%'+fmt(d.overall_score*100)+')';
+    $('absa-backend-tag').textContent=d.backend;
+    $('absa-bars').innerHTML=Object.values(d.aspects).map(a=>{
+      const p=Math.round(a.score*100);const c=a.polarity==='positive'?'pos':(a.polarity==='negative'?'neg':'neu');
+      return '<div class="bar-row"><span>'+a.label+(a.mentioned?'':' <small style="color:#a3afa8">(yok)</small>')+'</span><div class="bar-track"><div class="bar-fill '+c+'" style="width:'+p+'%"></div></div><b>%'+p+'</b></div>';
+    }).join('');
+  }catch(e){notify(e.message)}
+}
+function renderVision(d){
+  lastVision=d;$('vision-preview').style.display='block';
+  if(d.annotated_image)$('vision-img').src=d.annotated_image;
+  $('vision-backend-tag').textContent=d.backend;
+  $('v-rdi').textContent='%'+d.rdi_pct+' ('+d.risk_level+')';
+  $('v-speed').textContent=d.detected_speed_limit_kmh?fmt(d.detected_speed_limit_kmh)+' km/s':'Tespit yok';
+  $('v-counts').textContent=d.damage_total+' hasar / '+d.sign_total+' levha';
+  $('v-dets').innerHTML=(d.detections||[]).map(x=>'<span class="det-tag '+(x.kind==='damage'?'dmg':'sgn')+'">'+x.code+' · '+x.label_tr+' (%'+Math.round(x.confidence*100)+')</span>').join('')||'<span class="badge">Temiz yol · Hasar tespit edilmedi</span>';
+  const imp=d.physics_impact;
+  if(imp){
+    const signE=imp.delta_kwh>=0?'+':'';const signT=imp.delta_drive_min>=0?'+':'';
+    $('v-impact-text').innerHTML='<b>'+imp.scenario+' fiziksel etki:</b> crr ×'+fmt(imp.crr_multiplier,2)+' · enerji <b>'+signE+fmt(imp.delta_kwh,2)+' kWh</b> · sürüş <b>'+signT+fmt(imp.delta_drive_min,1)+' dk</b>';
+  }
+}
+async function detectSample(sampleId){
+  try{
+    const res=await fetch('/api/detect-road',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample_id:sampleId,scenario:$('scenario').value,vehicle:$('vehicle').value})});
+    const d=await res.json();if(!res.ok)throw Error(d.error);
+    renderVision(d);
+  }catch(e){notify(e.message)}
+}
+async function detectUpload(){
+  const f=$('road-file').files[0];if(!f){notify('Önce bir yol fotoğrafı seçin.');return}
+  const fd=new FormData();fd.append('file',f);fd.append('scenario',$('scenario').value);fd.append('vehicle',$('vehicle').value);
+  try{
+    const res=await fetch('/api/detect-road',{method:'POST',body:fd});
+    const d=await res.json();if(!res.ok)throw Error(d.error);
+    renderVision(d);
+  }catch(e){notify(e.message)}
+}
+function syncRdiLabel(){
+  const v=Number($('rdi').value);
+  $('rdi-label').textContent='%'+v+(v===0?' (Temiz)':(v<50?' (Orta Hasar)':' (Ağır Hasar)'));
+  $('speed-limit-tag').textContent='Hız levhası: '+(detectedSpeedLimit?fmt(detectedSpeedLimit)+' km/s':'yok');
+}
+async function boot(){
+  initMap();
+  try{
+    const r=await fetch('/api/config'),cfg=await r.json();
+    $('scenario').innerHTML=cfg.scenarios.map(s=>'<option value="'+s+'">'+(labels[s]||s)+'</option>').join('');
+    if(cfg.default_scenario)$('scenario').value=cfg.default_scenario;
+    $('vehicle').innerHTML=cfg.profiles.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('');
+    $('vehicle').value='orta';
+    $('break-profile').innerHTML=(cfg.break_profiles||[]).map(b=>'<option value="'+b.id+'">'+b.label+'</option>').join('');
+    $('month').innerHTML=MONTHS.map((n,i)=>'<option value="'+(i+1)+'">'+n+'</option>').join('');
+    $('month').value=String(new Date().getMonth()+1);
+    $('sample-scenes').innerHTML=(cfg.sample_road_scenes||[]).map(sc=>'<button class="pill" data-scene="'+sc.id+'">'+sc.title+'</button>').join('');
+    document.querySelectorAll('[data-scene]').forEach(btn=>btn.addEventListener('click',()=>detectSample(btn.dataset.scene)));
+    await Promise.all([calculate(),runABSA(),detectSample('bolu_cracks')]);
+  }catch(e){notify('API bağlantısı kurulamadı. python api.py ile başlatın.');console.error(e)}
+}
+$('soc').addEventListener('input',e=>$('soc-label').textContent='%'+e.target.value);
+$('rdi').addEventListener('input',()=>{detectedSpeedLimit=null;syncRdiLabel()});
+$('submit').addEventListener('click',calculate);
+$('analyze-btn').addEventListener('click',runABSA);
+$('upload-road-btn').addEventListener('click',detectUpload);
+$('apply-road-btn').addEventListener('click',()=>{
+  if(!lastVision)return;
+  $('rdi').value=Math.round(lastVision.rdi*20)*5;
+  detectedSpeedLimit=lastVision.detected_speed_limit_kmh||null;
+  syncRdiLabel();
+  notify('YOLO yol hasarı (%'+lastVision.rdi_pct+') ve hız levhası rotaya uygulanıyor…');
+  calculate();
+});
+document.querySelectorAll('[data-review]').forEach(b=>b.addEventListener('click',()=>{$('review-input').value=b.dataset.review;runABSA()}));
+$('mode').addEventListener('change',e=>{currentMode=e.target.value;document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===currentMode));calculate()});
+document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>{$('mode').value=b.dataset.mode;currentMode=b.dataset.mode;document.querySelectorAll('.mode').forEach(x=>x.classList.toggle('active',x===b));calculate()}));
+window.addEventListener('resize',()=>{if(lastData)renderChart(lastData.pareto||[])});
+boot();
 </script>
 </body></html>
