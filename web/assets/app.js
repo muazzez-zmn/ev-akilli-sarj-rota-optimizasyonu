@@ -993,7 +993,16 @@ async function boot() {
     syncCitySelection();
 
     VEHICLE_LABELS_TR = Object.fromEntries((cfg.profiles || []).map(p => [p.id, p.name]));
-    $('vehicle').innerHTML = cfg.profiles.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
+    const genericIds = new Set(['kompakt', 'orta', 'uzun']);
+    const realEvs = (cfg.profiles || []).filter(p => !genericIds.has(p.id));
+    const genEvs = (cfg.profiles || []).filter(p => genericIds.has(p.id));
+    $('vehicle').innerHTML =
+      '<optgroup label="Gerçek Türkiye EV Modelleri (' + realEvs.length + ')">' +
+        realEvs.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('') +
+      '</optgroup>' +
+      (genEvs.length ? '<optgroup label="Jenerik Baz Profiller (Akademik)">' +
+        genEvs.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('') +
+      '</optgroup>' : '');
     if (cfg.profiles.some(p => p.id === 'togg_t10x_v2')) $('vehicle').value = 'togg_t10x_v2';
     else $('vehicle').value = 'orta';
 

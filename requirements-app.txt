@@ -1,7 +1,5 @@
 numpy
 pandas
-streamlit
-pydeck
 Flask
 Pillow
 onnxruntime

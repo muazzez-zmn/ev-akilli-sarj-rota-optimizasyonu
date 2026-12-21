@@ -569,7 +569,8 @@
       if (!tr.confirmed) ctx.setLineDash([4, 3]);
       ctx.strokeRect(px, py, pw, ph);
 
-      const tag = '#' + tr.track_id + ' ' + tr.code + ' · ~' + Math.round(tr.est_distance_m) + 'm' +
+      const zLbl = tr.distance_zone === 'kritik' ? 'YAKIN' : (tr.distance_zone === 'orta' ? 'ORTA' : 'UZAK');
+      const tag = '#' + tr.track_id + ' ' + tr.code + ' · ' + zLbl +
         (tr.confirmed ? ' ✓' : ' (' + tr.hits + '/3)') + (!tr.in_roi ? ' [YAN]' : '');
       ctx.font = 'bold 12px Manrope, sans-serif';
       const tw = ctx.measureText(tag).width + 10;

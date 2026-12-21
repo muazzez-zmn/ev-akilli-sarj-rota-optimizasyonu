@@ -71,9 +71,16 @@ class HourlyCarbon:
         return float(np.mean(self._row(month)))
 
 
-def load_carbon(path="data/carbon/tr_hourly.csv"):
-    """Saatlik tablo varsa onu, yoksa sabit 2023 ortalamasını döndürür."""
-    p = Path(path)
+DEFAULT_CARBON_PATH = Path(__file__).resolve().parents[1] / "data" / "carbon" / "tr_hourly.csv"
+
+
+def load_carbon(path=None):
+    """Saatlik tablo varsa onu, yoksa sabit 2023 ortalamasını döndürür (CWD'den bağımsız)."""
+    p = DEFAULT_CARBON_PATH if path is None else Path(path)
+    if not p.exists() and not p.is_absolute():
+        alt = Path(__file__).resolve().parents[1] / p
+        if alt.exists():
+            p = alt
     return HourlyCarbon.load(p) if p.exists() else ConstantCarbon()
 
 

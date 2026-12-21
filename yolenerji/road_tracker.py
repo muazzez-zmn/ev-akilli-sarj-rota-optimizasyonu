@@ -389,14 +389,18 @@ class RoadHazardTracker:
 
     @staticmethod
     def _alert_sentence_tr(tr: TrackedHazard) -> str:
-        dist_txt = f"{int(round(tr.est_distance_m))} metre ileride"
+        # Kalibrasyonsuz monoküler kamerada kesin metre yerine bilimsel olarak dürüst mesafe bölgesi kullanılır
+        zone_txt = (
+            "Çok yakın mesafede" if tr.distance_zone == "kritik"
+            else ("Orta mesafede" if tr.distance_zone == "orta" else "İleride")
+        )
         if tr.code == "D40":
-            return f"Dikkat! {dist_txt} derin çukur tespit edildi, hızınızı düşürün."
+            return f"Dikkat! {zone_txt} derin çukur tespit edildi, hızınızı düşürün."
         if tr.code == "D20":
-            return f"Uyarı! {dist_txt} bozuk zemin ve timsah çatlağı var."
+            return f"Uyarı! {zone_txt} bozuk zemin ve timsah çatlağı var."
         if tr.code == "D10":
-            return f"Bilgi: {dist_txt} enine asfalt çatlağı tespit edildi."
-        return f"Bilgi: {dist_txt} yüzey çatlağı mevcut."
+            return f"Bilgi: {zone_txt} enine asfalt çatlağı tespit edildi."
+        return f"Bilgi: {zone_txt} yüzey çatlağı mevcut."
 
 
 # ---------------------------------------------------------------------------

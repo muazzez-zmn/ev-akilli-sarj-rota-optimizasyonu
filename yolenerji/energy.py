@@ -124,17 +124,26 @@ class EnergyModel:
             with np.errstate(divide="ignore", invalid="ignore"):
                 eff_minutes = np.where((km > 0) & (minutes > 0), km / v * 60.0, minutes)
         e = self.k * self._flat_kwh_per_km(v, crr_mult=crr_mult) * km * temperature_factor(self.temp_c)
+        # Bozuk yolda fren-gaz (stop-and-go) ve süspansiyon sönümleme kaybı:
+        # Hız düşüşünün aero kazancını gerçekçi biçimde dengeler (rdi == 0 iken 0).
+        if self.road_conditions is not None and not self.road_conditions.is_neutral:
+            crr_excess = np.maximum(0.0, np.asarray(crr_mult, dtype=float) - 1.0)
+            damping_mult = 1.0 + 0.55 * crr_excess
+            e = e * damping_mult
         if self.hvac:
             e = e + hvac_kw(self.temp_c, self.vehicle.consumption_kwh_per_100km) * eff_minutes / 60.0
+        # Soğuk bataryada (<10 °C) BMS rejeneratif frenleme kısıtı (10 °C üstünde tam verim)
+        regen_temp_scale = float(np.interp(self.temp_c, [T_COLD_C, 10.0], [0.70, 1.0]))
+        eff_regen = self.body.regen_eff * regen_temp_scale
         if self.ascent_m is not None and self.descent_m is not None:
             # 3D segment bazlı kümülatif tırmanış + iniş rejenerasyonu (Issue #33)
             e_climb = (self.body.mass_kg * G * np.maximum(self.ascent_m, 0.0) / 3.6e6) / self.body.drive_eff
-            e_regen = (self.body.mass_kg * G * np.maximum(self.descent_m, 0.0) / 3.6e6) * self.body.regen_eff
+            e_regen = (self.body.mass_kg * G * np.maximum(self.descent_m, 0.0) / 3.6e6) * eff_regen
             e = e + e_climb - e_regen
         elif self.elev is not None:
             dh = self.elev[None, :] - self.elev[:, None]                        # v − u
             pot = self.body.mass_kg * G * dh / 3.6e6                             # kWh
-            e = e + np.where(dh > 0, pot / self.body.drive_eff, pot * self.body.regen_eff)
+            e = e + np.where(dh > 0, pot / self.body.drive_eff, pot * eff_regen)
         e = np.maximum(e, 0.0)
         np.fill_diagonal(e, 0.0)
         return e
