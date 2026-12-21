@@ -27,9 +27,17 @@ SCENARIOS = {
 }
 
 
-def load_tariffs(path="data/tariffs.csv", on_date=None):
+DEFAULT_TARIFFS_PATH = Path(__file__).resolve().parents[1] / "data" / "tariffs.csv"
+
+
+def load_tariffs(path=None, on_date=None):
     """Sürümlü tarife tablosu (#4). on_date verilirse yalnız o tarihte geçerli satırlar."""
-    t = pd.read_csv(path, parse_dates=["valid_from", "valid_to"])
+    p = DEFAULT_TARIFFS_PATH if path is None else Path(path)
+    if not p.exists() and not p.is_absolute():
+        alt = Path(__file__).resolve().parents[1] / p
+        if alt.exists():
+            p = alt
+    t = pd.read_csv(p, parse_dates=["valid_from", "valid_to"])
     if on_date is not None:
         d = pd.Timestamp(on_date)
         t = t[(t.valid_from <= d) & (t.valid_to.isna() | (t.valid_to >= d))]

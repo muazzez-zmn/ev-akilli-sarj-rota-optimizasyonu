@@ -76,12 +76,13 @@ class RoadConditions:
         return self.rdi <= 1e-9 and self.speed_limit_kmh is None and len(self.segments) == 0
 
     def crr_multiplier(self) -> float:
-        """Skaler/özet yuvarlanma direnci artış çarpanı (≥ 1,0)."""
+        """Skaler/özet yuvarlanma direnci artış çarpanı (≥ 1,0); segment + küresel RDI birlikte işlenir."""
+        global_crr = 1.0 + self.alpha_crr * self.rdi * self.affected_share
         if self.segments:
             total_span = sum(s.end_km - s.start_km for s in self.segments)
             avg_rdi = sum(s.rdi * (s.end_km - s.start_km) for s in self.segments) / max(total_span, 1e-6)
-            return 1.0 + self.alpha_crr * avg_rdi
-        return 1.0 + self.alpha_crr * self.rdi * self.affected_share
+            return max(global_crr, 1.0 + self.alpha_crr * avg_rdi)
+        return global_crr
 
     def effective_speed_kmh(self, v_osrm):
         """Skaler kipte hasar ve hız levhası sonrası etkin ortalama hız (km/s)."""
@@ -126,6 +127,10 @@ class RoadConditions:
                         share = min(1.0, ov / span)
                         extra += self.alpha_crr * seg.rdi * share
                 mat[u, v] = 1.0 + extra
+        if self.rdi > 1e-9 and self.affected_share > 1e-9:
+            global_crr = 1.0 + self.alpha_crr * self.rdi * self.affected_share
+            mat = np.maximum(mat, global_crr)
+            np.fill_diagonal(mat, 1.0)
         return mat
 
     def effective_speed_matrix(self, net: Network, v_osrm: np.ndarray) -> np.ndarray:
@@ -160,6 +165,9 @@ class RoadConditions:
                 if covered > 0.0:
                     inv_v_sum += (1.0 - covered) / max(base_v, 1e-6)
                     out[u, v] = float(np.clip(1.0 / max(inv_v_sum, 1e-6), 20.0, 140.0))
+        if (self.rdi > 1e-9 or self.speed_limit_kmh is not None) and self.affected_share > 1e-9:
+            global_v = self.effective_speed_kmh(v_arr)
+            out = np.minimum(out, global_v)
         return out
 
     def to_dict(self) -> dict:
