@@ -11,69 +11,57 @@
 </head>
 <body>
 <div class="shell" id="top">
- <!-- TOP UTILITY / ANNOUNCEMENT BAR -->
- <div class="promo-bar">
-  <div class="promo-left">
-   <span class="promo-pill">TÜRKİYE EV AĞI</span>
-   <span>81 İl · 6.480+ Şehirlerarası Rota · 4.876 Gerçek Mola Noktası · 9 Güncel TR EV Modeli</span>
-  </div>
-  <div class="promo-right">
-   <a href="/docs" target="_blank" rel="noopener">OpenAPI / Swagger ↗</a>
-   <a href="https://github.com/muazzez-zmn/ev-akilli-sarj-rota-optimizasyonu" target="_blank" rel="noopener">GitHub ↗</a>
-  </div>
- </div>
-
  <!-- MAIN STICKY SITE HEADER -->
  <header class="topbar">
   <a class="brand" href="#top">
    <div class="brand-mark">ϟ</div>
-   <div>Yörünge<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
+   <div>Yörünge<small>AKILLI EV SEYAHAT</small></div>
   </a>
   <nav class="nav" aria-label="Ana gezinme">
-   <button class="nav-btn active" data-tab="tab-route">🗺 Rota Planlayıcı</button>
-   <button class="nav-btn" data-tab="tab-nlp">💬 Mola &amp; Yorumlar</button>
-   <button class="nav-btn" data-tab="tab-vision">📷 Yol Hasarı Haritası</button>
-   <button class="nav-btn" data-tab="tab-xai">📊 Analiz &amp; Geçmiş</button>
-   <a class="nav-btn" href="#features">✦ Nasıl Çalışır?</a>
+   <button class="nav-btn active" data-tab="tab-route">🗺 Rota &amp; Harita</button>
+   <button class="nav-btn" data-tab="tab-nlp">💬 ABSA &amp; Yorumlar</button>
+   <button class="nav-btn" data-tab="tab-vision">📷 YOLO &amp; Hasarlar</button>
+   <button class="nav-btn" data-tab="tab-xai">📊 XAI &amp; Geçmiş</button>
+   <a class="nav-btn" href="#features">✦ Mimari</a>
   </nav>
   <div class="top-right">
    <span class="live-pill" id="health-pill"><i class="dot"></i><span id="health-text">Sistem hazır</span></span>
-   <a class="docs-link" href="/docs" target="_blank" rel="noopener" title="OpenAPI / Swagger UI">API /docs ↗</a>
-   <button class="icon-btn" id="theme-toggle" title="Koyu / Açık EV Kokpit Teması" aria-label="Tema değiştir">🌙</button>
-   <a class="cta-header" href="#planner">⚡ Hemen Planla</a>
+   <a class="docs-link" href="/docs" target="_blank" rel="noopener" title="OpenAPI / Swagger UI">API ↗</a>
+   <button class="icon-btn" id="theme-toggle" title="Koyu / Açık Tema" aria-label="Tema değiştir">🌙</button>
    <button class="hamburger" id="menu-toggle" aria-label="Menüyü aç/kapat" aria-expanded="false">☰</button>
   </div>
  </header>
 
  <!-- RESPONSIVE MOBILE NAVIGATION DRAWER -->
  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobil menü">
-  <button class="nav-btn active" data-tab="tab-route">🗺 Rota Planlayıcı (81 İl)</button>
-  <button class="nav-btn" data-tab="tab-nlp">💬 Mola &amp; Türkçe ABSA Yorumları</button>
-  <button class="nav-btn" data-tab="tab-vision">📷 YOLO Dashcam &amp; Kitle Hasar Haritası</button>
-  <button class="nav-btn" data-tab="tab-xai">📊 XAI What-If, ML Bekleme &amp; Geçmiş</button>
-  <a class="nav-btn" href="#features">✦ Nasıl Çalışır?</a>
-  <a class="nav-btn" href="/docs" target="_blank" rel="noopener">⚙ OpenAPI / Swagger Dokümantasyonu ↗</a>
+  <button class="nav-btn active" data-tab="tab-route">🗺 Rota &amp; Harita (81 İl)</button>
+  <button class="nav-btn" data-tab="tab-nlp">💬 ABSA &amp; Mola Yorumları</button>
+  <button class="nav-btn" data-tab="tab-vision">📷 YOLO Dashcam &amp; Canlı HUD</button>
+  <button class="nav-btn" data-tab="tab-xai">📊 XAI What-If, ML &amp; Geçmiş</button>
+  <a class="nav-btn" href="#features">✦ Mimari</a>
+  <a class="nav-btn" href="/docs" target="_blank" rel="noopener">⚙ OpenAPI / Swagger ↗</a>
  </nav>
 
- <!-- FULL-BLEED PRODUCT HERO BANNER -->
- <section class="hero-banner">
-  <div class="hero-inner">
+ <!-- COMPACT PRODUCT HERO BANNER -->
+ <section class="hero-banner compact-hero">
+  <div class="hero-inner compact-hero-inner">
    <div class="hero" style="margin-bottom:0;display:block">
-    <span class="eyebrow">⚡ 81 İlde Çok Modlu Akıllı EV Seyahat Platformu</span>
-    <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
-    <p>Türkiye'nin 81 ili arasında 3B eğim ve sıcaklık duyarlı şarj rotası oluşturun; Türkçe yapay zekâyla en temiz mola tesislerini seçin, yol hasarlarını dashcam ile tespit edip sürücülerle paylaşın.</p>
-    <div class="hero-actions">
-     <a class="cta-header" href="#planner" style="padding:10px 18px;font-size:13px">⚡ Rotanı Şimdi Planla</a>
-     <button type="button" class="secondary" id="hero-ask-btn" style="padding:9px 15px">🎙 Türkçe Asistanla Sor</button>
-     <div class="meta-pill" id="world-badge">◷ v4 Çok Modlu Çekirdek</div>
+    <div class="hero-top-line">
+     <span class="eyebrow">⚡ 81 İl · 3B Fizik · BERTurk · ONNX YOLOv8s · Conformal ML</span>
+     <div class="meta-pill" id="world-badge">◷ v5 Çok Modlu Çekirdek</div>
      <div class="meta-pill" id="db-pill">🗄 SQLite: —</div>
     </div>
+    <h1>Yolu algıla, enerjiyi planla, molanı kişiselleştir.</h1>
+    <div class="hero-actions">
+     <button type="button" class="cta-header" id="hero-hud-btn" data-tab="tab-vision" style="padding:8px 15px;font-size:12.5px">🎥 Canlı Kamera &amp; HUD</button>
+     <button type="button" class="secondary" id="hero-ask-btn" style="padding:8px 14px;font-size:12.5px">🎙 Türkçe Asistanla Sor</button>
+    </div>
    </div>
-   <div class="hero-metrics">
-    <div class="hm-card"><strong>81 İl · 6.480+</strong><span>Dinamik Şehirlerarası EV Rotası</span></div>
-    <div class="hm-card"><strong>4.876 POI</strong><span>Gerçek OSM Mola &amp; Tesis Verisi</span></div>
-    <div class="hm-card"><strong>9 TR EV Modeli</strong><span>Togg T10X, Tesla, BYD, Ioniq 5…</span></div>
-    <div class="hm-card"><strong>4 Yapay Zekâ</strong><span>BERTurk · YOLOv8 · LSTM · NLU</span></div>
+   <div class="hero-metrics compact-metrics">
+    <div class="hm-card"><strong>81 İl</strong><span>Dinamik EV Ağı</span></div>
+    <div class="hm-card"><strong>4.876</strong><span>OSM Mola POI</span></div>
+    <div class="hm-card"><strong>9 EV</strong><span>Güncel TR Modeli</span></div>
+    <div class="hm-card"><strong>4 AI</strong><span>Canlı ML/DL Motor</span></div>
    </div>
   </div>
  </section>
@@ -177,8 +165,10 @@
      </div>
     </div>
 
-    <button class="primary" id="submit">⚡ Rotayı &amp; Molaları Hesapla</button>
-    <p class="tiny">Tüketim; 3B kümülatif tırmanış/rejenerasyon, sıcaklık ve YOLO yuvarlanma direnci (crr) katsayısıyla hesaplanır. Aktif kitle hasarları otomatik yansıtılır.</p>
+    <div class="sidebar-sticky-cta">
+     <button class="primary" id="submit">⚡ Rotayı &amp; Molaları Hesapla</button>
+     <p class="tiny">3B eğim, sıcaklık, YOLO yuvarlanma direnci (crr) ve aktif kitle hasarları otomatik yansıtılır.</p>
+    </div>
    </aside>
 
    <!-- MAIN WORKSPACE -->
@@ -334,14 +324,19 @@
       <div class="table-head">
        <div>
         <h3 class="card-title">Koridor Üzerindeki Şarj İstasyonları</h3>
-        <div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görebilirsiniz.</div>
+        <div class="sub">Haritadaki istasyonlara tıklayarak ayrıntıları görebilir veya aşağıdan filtreleyebilirsiniz.</div>
        </div>
-       <span class="tag" id="station-count">0 istasyon</span>
+       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <input class="control" id="station-search" placeholder="İstasyon veya operatör ara…" style="width:200px;padding:6px 10px;font-size:11.5px">
+        <span class="tag" id="station-count">0 istasyon</span>
+       </div>
       </div>
-      <table class="table">
-       <thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead>
-       <tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody>
-      </table>
+      <div class="table-scroll-box">
+       <table class="table">
+        <thead><tr><th>İSTASYON</th><th>OPERATÖR</th><th>TÜR / GÜÇ</th><th>KONEKTÖR</th><th>MODEL FİYATI</th><th>VERİ YAŞI</th></tr></thead>
+        <tbody id="station-rows"><tr><td colspan="6" class="empty">İstasyon verisi bekleniyor.</td></tr></tbody>
+       </table>
+      </div>
      </div>
     </div>
 
@@ -405,29 +400,29 @@
       </div>
 
       <div class="live-controls-grid">
-       <div class="field" style="margin:0">
+       <div class="field live-source-field" style="margin:0">
         <label for="live-source-select">GÖRÜNTÜ KAYNAĞI</label>
         <select class="control" id="live-source-select">
-         <option value="sim_toros" selected>🎬 Jüri Demo Simülatörü — Toroslar Ağır Çukur (D40)</option>
-         <option value="sim_bolu">🎬 Jüri Demo Simülatörü — Bolu Geçidi Çatlaklar</option>
-         <option value="sim_night">🌙 Jüri Demo Simülatörü — Gece / Düşük Görüş Testi</option>
-         <option value="camera">📱 Canlı Arka Kamera (getUserMedia)</option>
-         <option value="video_file">📂 Yerel Dashcam Video Dosyası (.mp4 / .webm)</option>
+         <option value="sim_toros" selected>🎬 Demo Simülatörü — Toroslar Çukur (D40)</option>
+         <option value="sim_bolu">🎬 Demo Simülatörü — Bolu Geçidi Çatlaklar</option>
+         <option value="sim_night">🌙 Demo Simülatörü — Gece / Düşük Görüş</option>
+         <option value="camera">📱 Canlı Arka Kamera (ONNX YOLOv8s)</option>
+         <option value="video_file">📂 Dashcam Video Dosyası (.mp4/.webm)</option>
         </select>
        </div>
        <div class="field" style="margin:0">
         <label for="live-fps-select">HEDEF TARAMA HIZI</label>
         <select class="control" id="live-fps-select">
-         <option value="5">5 FPS (Güç Tasarrufu)</option>
+         <option value="5">5 FPS (Tasarruf)</option>
          <option value="8" selected>8 FPS (Dengeli)</option>
-         <option value="12">12 FPS (Yüksek Akıcılık)</option>
+         <option value="12">12 FPS (Akıcı)</option>
         </select>
        </div>
        <div class="field" style="margin:0">
-        <label for="live-alert-mode">SESLİ UYARI (TTS + TON)</label>
+        <label for="live-alert-mode">SESLİ UYARI (TTS)</label>
         <select class="control" id="live-alert-mode">
-         <option value="all" selected>🔊 Tümü (TTS + İkaz Tonu)</option>
-         <option value="critical">🚨 Sadece Kritik (Çukur / Hız)</option>
+         <option value="all" selected>🔊 Tümü (TTS + Ton)</option>
+         <option value="critical">🚨 Sadece Kritik</option>
          <option value="mute">🔇 Sessiz</option>
         </select>
        </div>
@@ -466,14 +461,20 @@
         <video id="live-video" playsinline muted style="display:none"></video>
         <canvas id="sim-canvas" width="640" height="380"></canvas>
         <canvas id="live-overlay" width="640" height="380"></canvas>
+        <div class="live-stage-placeholder" id="live-stage-placeholder">
+         <div class="placeholder-ico">🎥</div>
+         <strong>Aktif Yol İzleme Hazır</strong>
+         <span>Gerçek arka kamera (ONNX YOLOv8s) veya Jüri Demo Simülatörünü başlatın.</span>
+         <button type="button" class="primary" id="placeholder-start-btn" style="width:auto;padding:8px 16px;margin-top:6px">▶ İzlemeyi Başlat</button>
+        </div>
        </div>
        <div class="live-telemetry-grid">
         <div class="vkpi">CANLI FPS<strong id="live-fps">0.0 FPS</strong></div>
-        <div class="vkpi">GECİKME (LATENCY)<strong id="live-latency">0 ms</strong></div>
-        <div class="vkpi">ONAYLI RDI (N-of-M)<strong id="live-rdi">%0 (düşük)</strong></div>
+        <div class="vkpi">GECİKME<strong id="live-latency">0 ms</strong></div>
+        <div class="vkpi">ONAYLI RDI<strong id="live-rdi">%0 (düşük)</strong></div>
         <div class="vkpi">GPS KONUMU<strong id="live-gps-km">km 0.0</strong></div>
-        <div class="vkpi">OTO. KİTLE BİLDİRİMİ<strong id="live-reports">0</strong></div>
-        <div class="vkpi">KAPALI-DÖNGÜ SoC ETKİSİ<strong id="live-soc-impact">—</strong></div>
+        <div class="vkpi">OTO. BİLDİRİM<strong id="live-reports">0</strong></div>
+        <div class="vkpi">SoC ETKİSİ<strong id="live-soc-impact">—</strong></div>
         <div class="vkpi" style="grid-column:span 2">GÖRÜŞ DURUMU &amp; ARKA UÇ<strong id="live-visibility" style="font-size:11.5px">Hazır — Başlat bekleniyor</strong><small id="live-backend" style="color:var(--muted)">auto</small></div>
        </div>
       </div>
@@ -602,10 +603,12 @@
        </div>
        <button class="secondary" id="refresh-trips-btn" style="padding:6px 10px;font-size:11px">↻ Yenile</button>
       </div>
-      <table class="table">
-       <thead><tr><th>ZAMAN</th><th>ROTA</th><th>ARAÇ</th><th>MOD</th><th>SÜRE</th><th>MALİYET</th><th>CO₂</th><th>DURAK</th></tr></thead>
-       <tbody id="trips-rows"><tr><td colspan="8" class="empty">Yolculuk geçmişi yükleniyor…</td></tr></tbody>
-      </table>
+      <div class="table-scroll-box">
+       <table class="table">
+        <thead><tr><th>ZAMAN</th><th>ROTA</th><th>ARAÇ</th><th>MOD</th><th>SÜRE</th><th>MALİYET</th><th>CO₂</th><th>DURAK</th></tr></thead>
+        <tbody id="trips-rows"><tr><td colspan="8" class="empty">Yolculuk geçmişi yükleniyor…</td></tr></tbody>
+       </table>
+      </div>
      </div>
     </div>
 

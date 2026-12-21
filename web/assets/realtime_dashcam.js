@@ -789,6 +789,7 @@
 
     const intervalMs = Math.max(65, Math.round(1000 / Math.max(2, state.targetFps)));
     state.loopTimer = setInterval(processSingleFrame, intervalMs);
+    if (el('live-stage-placeholder')) el('live-stage-placeholder').style.display = 'none';
     if (el('live-start-btn')) el('live-start-btn').disabled = true;
     if (el('live-stop-btn')) el('live-stop-btn').disabled = false;
     if (el('live-status-pill')) {
@@ -816,6 +817,7 @@
     }
     const video = el('live-video');
     if (video) { video.pause(); video.srcObject = null; }
+    if (el('live-stage-placeholder')) el('live-stage-placeholder').style.display = 'flex';
     if (el('live-start-btn')) el('live-start-btn').disabled = false;
     if (el('live-stop-btn')) el('live-stop-btn').disabled = true;
     if (el('live-status-pill')) {
@@ -844,6 +846,7 @@
   // ---------------- EVENT BINDINGS ----------------
   function bindRealtimeEvents() {
     el('live-start-btn')?.addEventListener('click', startLiveMonitoring);
+    el('placeholder-start-btn')?.addEventListener('click', startLiveMonitoring);
     el('live-stop-btn')?.addEventListener('click', stopLiveMonitoring);
     el('live-hud-btn')?.addEventListener('click', openFullscreenHud);
     el('hud-close-btn')?.addEventListener('click', closeFullscreenHud);

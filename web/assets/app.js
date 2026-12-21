@@ -24,6 +24,37 @@ const SCENARIO_TO_CITIES = {
   'ankara-antalya': ['Ankara', 'Antalya'],
   'bursa-ankara': ['Bursa', 'Ankara'],
 };
+const MODE_LABELS_TR = {
+  balanced: 'Dengeli',
+  comfort: 'Mola (ABSA)',
+  fastest: 'En Hızlı',
+  cheapest: 'En Ucuz',
+  greenest: 'En Yeşil',
+  robust: 'Dayanıklı',
+};
+let VEHICLE_LABELS_TR = {};
+let allStationsCache = [];
+
+function prettyBackend(b) {
+  const s = String(b || '');
+  if (s.startsWith('berturk:')) return 'BERTurk ABSA';
+  if (s.startsWith('tfidf-')) return 'TF-IDF ML ABSA';
+  if (s.startsWith('onnx:')) return 'ONNX YOLOv8s';
+  if (s.startsWith('yolov8:')) return 'YOLOv8s';
+  if (s.includes('lexicon')) return 'Sözlük ABSA';
+  if (s.includes('heuristic')) return 'CV Sezgisel';
+  return s || 'Hazır';
+}
+
+function prettyScenario(sc) {
+  if (!sc) return '—';
+  if (LABELS[sc]) return LABELS[sc];
+  if (sc.startsWith('custom:')) {
+    const parts = sc.slice(7).split('-');
+    return parts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' → ');
+  }
+  return sc;
+}
 
 function syncCitySelection() {
   const o = $('origin-city').value, d = $('dest-city').value;
@@ -290,15 +321,34 @@ function renderChart(rows) {
   const cmin = Math.min(...cs), cmax = Math.max(...cs);
   const pad = 16;
 
-  // Gridlines
-  for (let i = 1; i <= 3; i++) {
+  // Gridlines + numeric Y ticks
+  for (let i = 0; i <= 4; i++) {
     const gy = pad + ((h - 2 * pad) * i) / 4;
     const gl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     gl.setAttribute('x1', '0'); gl.setAttribute('x2', String(w));
     gl.setAttribute('y1', gy.toFixed(1)); gl.setAttribute('y2', gy.toFixed(1));
     gl.setAttribute('stroke', 'var(--chart-grid)'); gl.setAttribute('stroke-dasharray', '3,3');
     svg.appendChild(gl);
+    if (i === 0 || i === 2 || i === 4) {
+      const yVal = ymax - ((ymax - ymin) * i) / 4;
+      const yt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      yt.setAttribute('x', '2'); yt.setAttribute('y', (gy + 3).toFixed(1));
+      yt.setAttribute('fill', 'var(--muted)'); yt.setAttribute('font-size', '9');
+      yt.textContent = fmt(yVal) + '₺';
+      svg.appendChild(yt);
+    }
   }
+  // Numeric X ticks (min, mid, max duration)
+  [0, 0.5, 1].forEach(frac => {
+    const xv = xmin + (xmax - xmin) * frac;
+    const xp = pad + frac * (w - 2 * pad);
+    const xt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    xt.setAttribute('x', xp.toFixed(1)); xt.setAttribute('y', String(h - 2));
+    xt.setAttribute('text-anchor', frac === 0 ? 'start' : (frac === 1 ? 'end' : 'middle'));
+    xt.setAttribute('fill', 'var(--muted)'); xt.setAttribute('font-size', '9');
+    xt.textContent = fmt(xv) + ' dk';
+    svg.appendChild(xt);
+  });
 
   // Sort by duration and draw subtle frontier line
   const sorted = [...rows].sort((a, b) => a['Süre (dk)'] - b['Süre (dk)']);
@@ -346,8 +396,7 @@ function renderChart(rows) {
 }
 
 /* ---------------- STATIONS & COMPARE TABLES ---------------- */
-function renderStations(data) {
-  const st = data.stations || [];
+function renderStationsTable(st) {
   $('station-count').textContent = st.length + ' istasyon';
   $('station-rows').innerHTML = st.map(s =>
     '<tr><td><b>' + esc(s.name) + '</b>' + (s.selected ? ' <span class="badge">önerilen</span>' : '') + '</td>' +
@@ -356,7 +405,13 @@ function renderStations(data) {
     '<td>' + esc((s.connectors || []).join(', ')) + '</td>' +
     '<td class="mono">' + fmt(s.price, 2) + ' ₺/kWh</td>' +
     '<td>' + (s.data_age_days == null ? '—' : fmt(s.data_age_days) + ' gün') + '</td></tr>'
-  ).join('') || '<tr><td colspan="6" class="empty">Aday istasyon bulunamadı.</td></tr>';
+  ).join('') || '<tr><td colspan="6" class="empty">Eşleşen istasyon bulunamadı.</td></tr>';
+}
+
+function renderStations(data) {
+  allStationsCache = data.stations || [];
+  if ($('station-search')) $('station-search').value = '';
+  renderStationsTable(allStationsCache);
 }
 
 function renderCompare(data) {
@@ -419,8 +474,10 @@ function render(data) {
     : (LABELS[lastPayload.scenario] || lastPayload.scenario);
   $('route-title').textContent = routeLabel + ' rotası';
   $('route-distance').textContent = fmt(data.meta?.route_km || c.km) + ' km · ' + (data.meta?.station_count || (data.stations || []).length) + ' istasyon' + (w.road_rdi > 0 ? ' · ⚠ RDI %' + fmt(w.road_rdi * 100) : '');
-  $('world-badge').textContent = '◷ ' + (MONTHS[(w.month || 1) - 1] || '') + ' · ' + fmt(w.temp_c, 1) + ' °C · ' + (w.absa_backend || 'ABSA');
-  $('absa-backend-tag').textContent = w.absa_backend || 'ABSA';
+  $('world-badge').textContent = '◷ ' + (MONTHS[(w.month || 1) - 1] || '') + ' · ' + fmt(w.temp_c, 1) + ' °C · ' + prettyBackend(w.absa_backend || 'ABSA');
+  if ($('absa-backend-tag').textContent === 'ABSA') {
+    $('absa-backend-tag').textContent = prettyBackend(w.absa_backend || 'ABSA');
+  }
   $('alert-text').textContent =
     (data.meta?.station_count || (data.stations || []).length) + ' aday istasyon · Sıcaklık: ' + (w.temp_source || 'ERA5') +
     ' · Karbon: ' + (w.carbon_source || 'TR') + ' · ABSA: ' + (w.absa_backend || '—') +
@@ -532,11 +589,13 @@ async function runABSA() {
     const [lbl, cls] = polMap[d.overall_polarity] || ['Nötr', 'badge'];
     $('absa-overall').className = cls;
     $('absa-overall').textContent = 'Genel: ' + lbl + ' (%' + fmt(d.overall_score * 100) + ')';
-    $('absa-backend-tag').textContent = d.backend;
+    $('absa-backend-tag').textContent = prettyBackend(d.backend);
     $('absa-bars').innerHTML = Object.values(d.aspects || {}).map(a => {
       const p = Math.round(a.score * 100);
-      const c = a.polarity === 'positive' ? 'pos' : (a.polarity === 'negative' ? 'neg' : 'neu');
-      return '<div class="bar-row"><span>' + esc(a.label) + (a.mentioned ? '' : ' <small style="color:var(--muted)">(yok)</small>') + '</span><div class="bar-track"><div class="bar-fill ' + c + '" style="width:' + p + '%"></div></div><b class="mono">%' + p + '</b></div>';
+      const c = !a.mentioned ? 'muted' : (a.polarity === 'positive' ? 'pos' : (a.polarity === 'negative' ? 'neg' : 'neu'));
+      const valTxt = a.mentioned ? ('%' + p) : '—';
+      const barW = a.mentioned ? p : 0;
+      return '<div class="bar-row"><span>' + esc(a.label) + (a.mentioned ? '' : ' <small style="color:var(--muted)">(yok)</small>') + '</span><div class="bar-track"><div class="bar-fill ' + c + '" style="width:' + barW + '%"></div></div><b class="mono">' + valTxt + '</b></div>';
     }).join('');
   } catch (e) { notify(e.message); }
 }
@@ -646,7 +705,7 @@ async function loadHazards() {
     $('hazards-feed').innerHTML = list.map(h =>
       '<div class="poi-card">' +
         '<div class="poi-head"><span class="poi-name">⚠ ' + esc(h.label || 'Yol Hasarı') + '</span><span class="badge bad">RDI %' + fmt(h.rdi * 100) + '</span></div>' +
-        '<div class="poi-reason">Koridor: <b>' + esc(h.scenario) + '</b> · Kesim: <b>km ' + fmt(h.start_km) + '–' + fmt(h.end_km) + '</b>' + (h.speed_limit_kmh ? ' · Levha: ' + fmt(h.speed_limit_kmh) + ' km/s' : '') + '</div>' +
+        '<div class="poi-reason">Koridor: <b>' + esc(prettyScenario(h.scenario)) + '</b> · Kesim: <b>km ' + fmt(h.start_km) + '–' + fmt(h.end_km) + '</b>' + (h.report_count > 1 ? ' · ' + h.report_count + ' doğrulama' : '') + (h.speed_limit_kmh ? ' · Levha: ' + fmt(h.speed_limit_kmh) + ' km/s' : '') + '</div>' +
       '</div>'
     ).join('') || '<div class="empty">Bu rotada aktif kitle kaynaklı hasar bildirimi yok.</div>';
   } catch (e) { console.error(e); }
@@ -809,8 +868,8 @@ async function loadTrips() {
     $('trips-rows').innerHTML = list.map(t =>
       '<tr><td class="mono">' + esc((t.created_at || '').slice(0, 16).replace('T', ' ')) + '</td>' +
       '<td><b>' + esc(t.origin_name) + ' → ' + esc(t.dest_name) + '</b></td>' +
-      '<td>' + esc(t.vehicle) + '</td>' +
-      '<td><span class="badge">' + esc(t.mode) + '</span></td>' +
+      '<td>' + esc(VEHICLE_LABELS_TR[t.vehicle] || t.vehicle) + '</td>' +
+      '<td><span class="badge">' + esc(MODE_LABELS_TR[t.mode] || t.mode) + '</span></td>' +
       '<td>' + timeText(t.total_min) + '</td>' +
       '<td class="mono">' + fmt(t.cost_try) + ' ₺</td>' +
       '<td class="mono">' + fmt(t.co2_kg, 1) + ' kg</td>' +
@@ -933,6 +992,7 @@ async function boot() {
     if ((cfg.cities || []).includes('Ankara')) $('dest-city').value = 'Ankara';
     syncCitySelection();
 
+    VEHICLE_LABELS_TR = Object.fromEntries((cfg.profiles || []).map(p => [p.id, p.name]));
     $('vehicle').innerHTML = cfg.profiles.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
     if (cfg.profiles.some(p => p.id === 'togg_t10x_v2')) $('vehicle').value = 'togg_t10x_v2';
     else $('vehicle').value = 'orta';
@@ -1054,6 +1114,11 @@ $('btn-weekend').addEventListener('click', () => {
   loadWaitProfile();
 });
 $('refresh-trips-btn').addEventListener('click', loadTrips);
+$('station-search')?.addEventListener('input', e => {
+  const q = trLower(e.target.value.trim());
+  if (!q) { renderStationsTable(allStationsCache); return; }
+  renderStationsTable(allStationsCache.filter(s => trLower(s.name + ' ' + s.operator).includes(q)));
+});
 
 $('mode').addEventListener('change', e => {
   currentMode = e.target.value;

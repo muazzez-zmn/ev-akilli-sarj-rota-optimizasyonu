@@ -37,8 +37,8 @@
   --surface-2: #16241f;
   --surface-hover: #1c2f28;
   --ink: #ecf5f0;
-  --ink-2: #c4d8ce;
-  --muted: #849d91;
+  --ink-2: #cfe2d8;
+  --muted: #9eb8ab;
   --line: #21342c;
   --line-strong: #2e493e;
   --brand: #10b981;
@@ -68,7 +68,6 @@ body {
   color: var(--ink);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.5;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -1286,6 +1285,8 @@ input[type=range] {
   border-radius: 7px;
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .badge.warn { background: var(--accent-soft); color: #b45309; }
 [data-theme="dark"] .badge.warn { color: var(--accent); }
@@ -1490,3 +1491,163 @@ input[type=range] {
   border-radius: 12px;
   padding: 10px 16px;
 }
+
+
+/* ---------------- FRONTEND POLISH & DECLUTTER (v5.1) ---------------- */
+.topbar, .brand, .nav-btn, .live-pill, .docs-link, .cta-header {
+  white-space: nowrap;
+}
+.topbar { height: 62px; padding: 0 24px; gap: 12px; }
+.brand { font-size: 16.5px; flex-shrink: 0; }
+.brand small { font-size: 9px; letter-spacing: 1px; }
+.nav { flex-shrink: 0; gap: 4px; }
+.nav-btn { padding: 6px 11px; font-size: 12px; }
+.top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* Compact Hero Banner so workspace is visible above the fold */
+.compact-hero { padding: 14px 24px !important; }
+.compact-hero-inner {
+  max-width: 1560px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) auto;
+  gap: 18px;
+  align-items: center;
+}
+.hero-top-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.compact-hero h1 {
+  font-size: clamp(19px, 1.9vw, 24px) !important;
+  margin: 4px 0 8px !important;
+  line-height: 1.2;
+}
+.compact-hero .meta-pill { padding: 4px 10px; font-size: 11px; border-radius: 8px; }
+.compact-metrics {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(84px, 1fr)) !important;
+  gap: 8px !important;
+}
+.compact-metrics .hm-card { padding: 9px 12px !important; text-align: center; }
+.compact-metrics .hm-card strong { font-size: 16px !important; }
+.compact-metrics .hm-card span { font-size: 10px !important; }
+
+/* Sidebar sticky CTA & compact quick-routes */
+.panel { padding-bottom: 0; }
+.quick-routes {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+.qroute {
+  padding: 5px 7px !important;
+  font-size: 10.5px !important;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-sticky-cta {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 10px 0 14px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  z-index: 5;
+}
+
+/* Tab pills explicit high-contrast colors (no white-on-white glitch) */
+.tab-pill { color: var(--ink-2) !important; background: var(--surface) !important; }
+.tab-pill:hover { color: var(--brand) !important; border-color: var(--brand) !important; }
+.tab-pill.active {
+  background: var(--brand) !important;
+  color: #ffffff !important;
+  border-color: var(--brand) !important;
+}
+.tab-pill.active .tab-badge {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* Even 3+3 Pareto mode grid */
+.mode-row {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+.mode-row .mode { text-align: center; padding: 6px 8px; }
+
+/* Tighter tables & scrollable long tables */
+.table-scroll-box {
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.table-scroll-box .table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  z-index: 2;
+}
+#compare .table th, #compare .table td { padding: 8px 7px; font-size: 11px; }
+#compare .table td:last-child { white-space: normal; min-width: 140px; }
+
+/* Unmentioned ABSA bars neutral muted style */
+.bar-fill.muted { background: var(--line-strong); opacity: 0.55; }
+
+/* Tab 3 live camera controls & empty stage placeholder */
+.live-controls-grid {
+  grid-template-columns: 1.8fr 0.9fr 1fr 1fr !important;
+}
+@media (max-width: 1050px) {
+  .live-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .compact-hero-inner { grid-template-columns: 1fr; }
+  .compact-metrics { grid-template-columns: repeat(2, 1fr) !important; }
+}
+.live-stage-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.14), rgba(10, 18, 15, 0.94));
+  color: #e2e8f0;
+  z-index: 4;
+}
+.live-stage-placeholder .placeholder-ico { font-size: 32px; }
+.live-stage-placeholder strong { font-size: 15px; font-weight: 800; color: #ffffff; }
+.live-stage-placeholder span { font-size: 12px; color: #94a3b8; max-width: 340px; }
+
+/* Sample scene buttons in neat 3-column grid */
+#sample-scenes {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+#sample-scenes .pill {
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 10.5px;
+  text-align: center;
+  line-height: 1.25;
+}
+@media (max-width: 780px) {
+  #sample-scenes { grid-template-columns: 1fr !important; }
+}
+
+/* Equal height cards in 2-column grids */
+.v4-grid { align-items: stretch; }
+.v4-grid > .card { display: flex; flex-direction: column; }
+.asp-mini { gap: 4px !important; }
+.asp-chip { font-size: 10px !important; padding: 3px 6px !important; }
