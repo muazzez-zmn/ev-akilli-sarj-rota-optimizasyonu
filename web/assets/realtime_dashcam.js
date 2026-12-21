@@ -638,7 +638,7 @@
       if (!blob) return;
 
       const qs = new URLSearchParams({
-        backend: 'auto',
+        backend: isSim ? 'heuristic' : 'auto',
         session_id: state.sessionId,
         roi_top_y: String(state.roiTopY),
       });

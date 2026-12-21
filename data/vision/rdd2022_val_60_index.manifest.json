@@ -2,7 +2,7 @@
   "dataset": "rdd2022_val_60_index.csv",
   "source": "RDD2022 Road Damage Dataset (Arya et al., 2022) via ashmeera/rdd2022-yolo",
   "url": "https://huggingface.co/datasets/ashmeera/rdd2022-yolo",
-  "fetched_at": "2026-12-11T11:32:36.321133+00:00",
+  "fetched_at": "2026-12-14T12:34:22.652059+00:00",
   "images_evaluated": 60,
   "ground_truth_boxes": 123,
   "countries": [

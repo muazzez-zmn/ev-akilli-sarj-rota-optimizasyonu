@@ -80,33 +80,33 @@ def _parse_ci(ci_str: str) -> tuple[float, float]:
 
 # ------------------------------------------------------------------ FIG 1
 def make_fig1_architecture() -> Path:
-    fig, ax = plt.subplots(figsize=(13.2, 7.6))
+    fig, ax = plt.subplots(figsize=(13.8, 8.6))
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
     ax.axis("off")
 
     ax.text(
-        50, 96.5,
-        "YolEnerji v4: Çok Modlu Kapalı-Döngü Akıllı EV Şarj ve Mola Planlama Mimarisi",
-        ha="center", va="center", fontsize=13.5, fontweight="bold", color="#0F172A",
+        50, 96.8,
+        "Yörünge: Çok Modlu Kapalı-Döngü Akıllı EA Şarj, Yol Algılama ve Mola Mimarisi",
+        ha="center", va="center", fontsize=14.2, fontweight="bold", color="#0F172A",
     )
     ax.text(
-        50, 92.8,
-        "Dört Katmanlı Modüler Tasarım: Gerçek Veri Kaynakları → Yapay Zeka Modülleri → Çok Amaçlı Pareto/Fizik → Kalıcı Platform",
-        ha="center", va="center", fontsize=9.5, color="#475569",
+        50, 93.0,
+        "4 Yazılım Katmanı ve 5 İşlevsel Modül: Veri Kaynakları → Yapay Zekâ Modülleri → Pareto/3B Fizik → Kalıcı Platform",
+        ha="center", va="center", fontsize=10.2, color="#475569",
     )
 
     def draw_box(x, y, w, h, title, body, fc, ec, title_color="#0F172A"):
         patch = FancyBboxPatch(
             (x, y), w, h,
-            boxstyle="round,pad=0.6,rounding_size=1.4",
-            facecolor=fc, edgecolor=ec, linewidth=1.6,
+            boxstyle="round,pad=0.55,rounding_size=1.3",
+            facecolor=fc, edgecolor=ec, linewidth=1.7,
         )
         ax.add_patch(patch)
-        ax.text(x + w / 2, y + h - 2.6, title, ha="center", va="top",
-                fontsize=9.3, fontweight="bold", color=title_color)
-        ax.text(x + w / 2, y + h - 6.0, body, ha="center", va="top",
-                fontsize=8.0, color="#1E293B", linespacing=1.32)
+        ax.text(x + w / 2, y + h - 2.2, title, ha="center", va="top",
+                fontsize=10.2, fontweight="bold", color=title_color)
+        ax.text(x + w / 2, y + h - 5.7, body, ha="center", va="top",
+                fontsize=8.9, color="#1E293B", linespacing=1.34)
 
     def arrow(x1, y1, x2, y2, color="#334155", rad=0.0, ls="-"):
         arr = FancyArrowPatch(
@@ -147,16 +147,16 @@ def make_fig1_architecture() -> Path:
 
     # Layer 2 boxes (4 AI modules)
     draw_box(14.5, 51, 19.5, 18, "1. YOLOv8s-RDD Görü",
-             "Ön-eğitimli YOLOv8s-RDD\nmAP@0.5 = 0,508 | F1 = 0,615\nRDI Pearson r = +0,759\nGPS/km-Segment → ΔCrr, Vmax",
+             "Hazır YOLOv8s-RDD\nmAP@0.5 = 0,533 | F1 = 0,607\nRDI Pearson r = +0,779\nGPS/km → ΔCrr, Vmax",
              "#F5F3FF", "#7C3AED")
     draw_box(35.8, 51, 19.5, 18, "2. BERTurk 3-Sınıf ABSA",
-             "Fine-Tuned BERTurk (%91,0)\nMacro-F1 = 0,910 (p<0,0001)\nHibrit Mola Öneri Motoru\nNDCG@3 = 0,965 | P@1 = 0,925",
+             "İnce Ayarlı BERTurk (%91,0)\nMacro-F1 = 0,910 (Fold-0)\nOSM Etiket + Hibrit Öneri\nKahin NDCG@3 = 0,965",
              "#F5F3FF", "#7C3AED")
-    draw_box(57.1, 51, 19.5, 18, "3. LSTM + Conformal ML",
-             "PyTorch LSTM (4-Saat Penc.)\n5-Katlı Zaman CV: 5,54 dk\nSplit-Conformal [P10, P90]\nKapsama %78,4 (Hedef %80)",
+    draw_box(57.1, 51, 19.5, 18, "3. LSTM/GBDT + Conformal",
+             "Boulder Vekil Kuyruk (5-Kat)\nLSTM 5,54 | GBDT 5,62 dk\nSplit-Conformal [P10, P90]\nKapsama %77,9–78,4",
              "#F5F3FF", "#7C3AED")
     draw_box(78.4, 51, 19.8, 18, "4. Nöro-Sembolik NLU",
-             "Char+Word MLP + 81-İl\nNiyet Doğruluk: %98,10\nOOD Red F1: 0,947 (p<0,0001)\nSlot F1: 0,958 | 0,98 ms",
+             "Char+Word MLP + 81-İl\nNiyet Doğruluk: %98,10\nOOD Red F1: 0,947 (n=105)\nSlot Duyarlılık: 0,958 | 1,01 ms",
              "#F5F3FF", "#7C3AED")
 
     # Layer 3 boxes (Core Optimization & XAI)
@@ -175,7 +175,7 @@ def make_fig1_architecture() -> Path:
              "Tablolar: trips, road_hazards, poi_reviews\nSürücü Hasarı → Sonraki Sürücünün\n/api/plan Rotasına Otomatik Enjeksiyon",
              "#FFFBEB", "#B45309")
     draw_box(42.8, 4, 27.0, 16, "REST API + OpenAPI / Swagger",
-             "14+ Uç Nokta | /docs | /openapi.json\nYük Testi: %100 Başarı\n(/cities 0,28 ms | /assistant 0,80 ms)",
+             "19 HTTP Uç Noktası | /docs | /openapi.json\n8 Uç Nokta Yük Testi: %100 Başarı\n(/cities 0,28 ms | /plan-custom 245,5 ms)",
              "#FFFBEB", "#B45309")
     draw_box(71.6, 4, 26.6, 16, "Modüler Web UI & Docker",
              "HTML + CSS + JS Modüler Mimari\nLeaflet Etkileşimli Harita & Asistan\nDockerfile + docker-compose Tek Komut",
@@ -363,7 +363,7 @@ def make_fig3b_yolo_benchmark_and_cm() -> Path:
     ax1.set_title("(a) RDD2022 Gerçek Doğrulama Seti (n=60, 123 Kutu)")
     ax1.legend(loc="upper left", frameon=True)
     ax1.text(
-        0.98, 0.04, "En iyi: YOLOv8s-RDD\nAP(D20)=0,763 | AP(D40)=0,563\nCPU: 155,7 ms/kare (6,4 FPS)",
+        0.98, 0.04, "En iyi: YOLOv8s-RDD\nAP(D20)=0,791 | AP(D40)=0,563\nCPU: 159,4 ms/kare (6,3 FPS)",
         transform=ax1.transAxes, ha="right", va="bottom", fontsize=8.0,
         bbox=dict(boxstyle="round,pad=0.35", fc="#F0FDF4", ec=C_GREEN),
     )
@@ -418,9 +418,9 @@ def make_fig4_absa_comparison() -> Path:
          _parse_ci(cv_rows[2]["f1_ci95"]), float(cv_rows[2]["f1_pos"]), float(cv_rows[2]["f1_neu"]), float(cv_rows[2]["f1_neg"])),
         ("TF-IDF Softmax\nABSA (5-CV)", float(cv_rows[3]["accuracy"]), float(cv_rows[3]["macro_f1"]),
          _parse_ci(cv_rows[3]["f1_ci95"]), float(cv_rows[3]["f1_pos"]), float(cv_rows[3]["f1_neu"]), float(cv_rows[3]["f1_neg"])),
-        ("BERTurk\nZero-Shot (2-Snf)", float(bt_rows[2]["accuracy"]), float(bt_rows[2]["macro_f1"]),
+        ("Sengil-BERTurk\n(İnce Ayarsız)", float(bt_rows[2]["accuracy"]), float(bt_rows[2]["macro_f1"]),
          _parse_ci(bt_rows[2]["f1_ci95"]), float(bt_rows[2]["f1_pos"]), float(bt_rows[2]["f1_neu"]), float(bt_rows[2]["f1_neg"])),
-        ("BERTurk Fine-Tuned\n3-Sınıf (3 ep)", float(bt_rows[3]["accuracy"]), float(bt_rows[3]["macro_f1"]),
+        ("BERTurk İnce Ayar\n3-Sınıf (Kat-0)", float(bt_rows[3]["accuracy"]), float(bt_rows[3]["macro_f1"]),
          _parse_ci(bt_rows[3]["f1_ci95"]), float(bt_rows[3]["f1_pos"]), float(bt_rows[3]["f1_neu"]), float(bt_rows[3]["f1_neg"])),
     ]
 
@@ -460,7 +460,7 @@ def make_fig4_absa_comparison() -> Path:
 
     # Right panel: Per-class F1 breakdown (Pos / Neu / Neg)
     sel_idx = [1, 3, 4, 5]
-    sel_labels = ["Lexicon\nABSA", "TF-IDF\nSoftmax", "BERTurk\nZero-Shot", "BERTurk\nFine-Tuned"]
+    sel_labels = ["Lexicon\nABSA", "TF-IDF\nSoftmax", "Sengil-BERTurk\n(İnce Ayarsız)", "BERTurk\nİnce Ayar"]
     pos_f1 = [models[i][4] for i in sel_idx]
     neu_f1 = [models[i][5] for i in sel_idx]
     neg_f1 = [models[i][6] for i in sel_idx]
@@ -478,8 +478,8 @@ def make_fig4_absa_comparison() -> Path:
                      ha="center", va="bottom", fontsize=8.0, fontweight="bold")
 
     ax2.annotate(
-        "2-sınıflı Zero-Shot\nNötr sınıfı kaçırıyor!",
-        xy=(2, 0.03), xytext=(1.55, 0.24),
+        "İnce ayarsız restoran modeli\nNötr sınıfı öngöremedi (F1=0)",
+        xy=(2, 0.03), xytext=(1.50, 0.24),
         fontsize=8.0, fontweight="bold", color=C_RED,
         bbox=dict(boxstyle="round,pad=0.25", fc="#FEF2F2", ec=C_RED),
         arrowprops=dict(arrowstyle="->", color=C_RED, lw=1.2),
@@ -532,7 +532,7 @@ def make_fig5_recommender_and_nlu() -> Path:
     ax1.set_xticklabels(r_names, fontsize=8.8)
     ax1.set_ylim(0.0, 1.13)
     ax1.set_ylabel("Skor (0–1)")
-    ax1.set_title("(a) Kişiselleştirilmiş Mola Öneri Motoru (40 Sorgu)")
+    ax1.set_title("(a) Kural-Tabanlı Kahin Mola Sıralama (40 Sorgu)")
     ax1.legend(loc="upper left", frameon=True)
 
     # Right: NLU 3-way ablation (105 adversarial queries)
@@ -556,7 +556,7 @@ def make_fig5_recommender_and_nlu() -> Path:
                      ha="center", va="bottom", fontsize=7.5, fontweight="bold")
 
     ax2.plot([0, 0, 2, 2], [1.03, 1.07, 1.07, 1.03], color=C_NAVY, lw=1.2)
-    ax2.text(1.0, 1.078, "McNemar p < 0,0001 | Ort. Gecikme: 0,98 ms/sorgu",
+    ax2.text(1.0, 1.078, "McNemar p < 0,0001 | Ort. Gecikme: 1,01 ms/sorgu",
              ha="center", va="bottom", fontsize=8.2, fontweight="bold", color=C_NAVY)
 
     ax2.set_xticks(x2)
@@ -672,7 +672,7 @@ def make_fig6_waiting_ml_conformal() -> Path:
     ax3.set_xticks(hours)
     ax3.set_xticklabels([f"{int(h):02d}:00" for h in hours], rotation=45, ha="right", fontsize=8.3)
     ax3.set_ylabel("Beklenen Şarj Kuyruğu (dakika)")
-    ax3.set_xlabel("Günün Saati (2 Soketli DC İstasyon, Hafta İçi)")
+    ax3.set_xlabel("Günün Saati (2 Soketli İstasyon, Hafta İçi — Boulder Vekil Kuyruk)")
     ax3.set_title("(c) 24 Saatlik Bekleme Profili ve Split-Conformal Belirsizlik Bandı (Monte Carlo Gürbüzlük Girdisi)")
     ax3.legend(loc="upper left", frameon=True)
     ax3.set_ylim(0, max(q90.max() * 1.18, 22))
@@ -695,7 +695,7 @@ def make_fig7_vision_energy_and_3d_grade() -> Path:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.2))
 
     # Left panel: Road damage RDI + speed limit -> Duration & Energy dual-axis
-    v_labels = ["Temiz\n(RDI 0,00)", "Orta Çatlak\n+100 km/s", "Bolu Hasarı\n+80 km/s", "Ağır Çukur\n+70 km/s"]
+    v_labels = ["Temiz\n(RDI 0,00)", "Orta Çatlak\n+100 km/sa", "Bolu Hasarı\n+80 km/sa", "Ağır Çukur\n+70 km/sa"]
     dur = [float(r["ort_toplam_sure_dk"]) for r in vis_rows]
     kwh = [float(r["ort_direkt_kwh"]) for r in vis_rows]
 
@@ -763,9 +763,9 @@ def make_fig8_xai_whatif_tornado() -> Path:
     rows = _read_csv("v4_whatif_xai.csv")
     label_map = {
         "soc_shift": "Başlangıç SoC +%20\n(Daha Dolu Batarya)",
-        "road_condition": "Ağır Yol Hasarı\n(RDI 0,75 + 75 km/s)",
+        "road_condition": "Ağır Yol Hasarı\n(RDI 0,75 + 75 km/sa)",
         "season_shift": "Kış Mevsimi\n(-5 °C & Isıtma Yükü)",
-        "depart_hour": "Kalkış Saati +6s\n(Akşam Yoğun Kuyruk)",
+        "depart_hour": "Kalkış Saati +6 sa\n(Akşam Yoğun Kuyruk)",
         "mode_shift": "Strateji Değişimi\n(Dengeli → Konfor)",
     }
 

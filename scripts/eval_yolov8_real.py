@@ -146,8 +146,10 @@ def _iou(a: tuple[float, float, float, float], b: tuple[float, float, float, flo
 
 def _compute_ap(rec: np.ndarray, prec: np.ndarray) -> float:
     """COCO 101-noktalı interpolasyonlu Ortalama Kesinlik (AP)."""
+    if len(rec) == 0 or float(np.max(prec)) <= 0.0:
+        return 0.0
     mrec = np.concatenate(([0.0], rec, [1.0]))
-    mpre = np.concatenate(([1.0], prec, [0.0]))
+    mpre = np.concatenate(([0.0], prec, [0.0]))
     for i in range(len(mpre) - 2, -1, -1):
         mpre[i] = max(mpre[i], mpre[i + 1])
     r_grid = np.linspace(0.0, 1.0, 101)
@@ -203,7 +205,7 @@ def evaluate_predictions(items: list[dict], all_preds: list[list[Detection]], io
         else:
             ap_per_cls[code] = 0.0
 
-    # Karışıklık matrisi (sınıf-agnostik IoU >= 0.45 eşleştirme)
+    # Karışıklık matrisi (sınıf-agnostik IoU >= iou_thr eşleştirme)
     for item, dets in zip(items, all_preds):
         gts = item["gt"]
         used_gt = np.zeros(len(gts), dtype=bool)
@@ -216,7 +218,7 @@ def evaluate_predictions(items: list[dict], all_preds: list[list[Detection]], io
                 val = _iou(d.bbox, gbox)
                 if val > best_iou:
                     best_iou, best_j = val, j
-            if best_iou >= 0.45 and best_j >= 0:
+            if best_iou >= iou_thr and best_j >= 0:
                 used_gt[best_j] = True
                 cm[CODE_TO_IDX[gts[best_j][0]], CODE_TO_IDX[d.code]] += 1
             else:
@@ -238,6 +240,16 @@ def evaluate_predictions(items: list[dict], all_preds: list[list[Detection]], io
     pred_rdis = np.array([compute_rdi(dets) for dets in all_preds], dtype=float)
     rdi_mae = float(np.mean(np.abs(gt_rdis - pred_rdis)))
     rdi_corr = float(np.corrcoef(gt_rdis, pred_rdis)[0, 1]) if (np.std(gt_rdis) > 1e-6 and np.std(pred_rdis) > 1e-6) else 0.0
+    # Bootstrap %95 GA (B=1000, seed=42) RDI Pearson r için
+    rng_b = np.random.default_rng(42)
+    n_img = len(gt_rdis)
+    b_vals = []
+    for _ in range(1000):
+        idx_b = rng_b.integers(0, n_img, size=n_img)
+        g_b, p_b = gt_rdis[idx_b], pred_rdis[idx_b]
+        if np.std(g_b) > 1e-6 and np.std(p_b) > 1e-6:
+            b_vals.append(float(np.corrcoef(g_b, p_b)[0, 1]))
+    rdi_ci = f"[{float(np.percentile(b_vals, 2.5)):.3f}, {float(np.percentile(b_vals, 97.5)):.3f}]" if b_vals else "[0.000, 0.000]"
 
     # İkili görüntü düzeyinde hasar var/yok doğruluğu
     gt_has = gt_rdis > 0.01
@@ -256,6 +268,7 @@ def evaluate_predictions(items: list[dict], all_preds: list[list[Detection]], io
         "img_damage_acc": round(img_acc, 4),
         "rdi_mae": round(rdi_mae, 4),
         "rdi_pearson_r": round(rdi_corr, 4),
+        "rdi_r_ci95": rdi_ci,
     }, cm
 
 

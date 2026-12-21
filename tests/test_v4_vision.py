@@ -150,7 +150,7 @@ class MultimodalAPITests(unittest.TestCase):
     def test_index_and_config_endpoints(self):
         with self.client.get("/") as r_idx:
             self.assertEqual(r_idx.status_code, 200)
-            self.assertIn(b"YolEnerji v4", r_idx.data)
+            self.assertIn("Yörünge".encode("utf-8"), r_idx.data)
 
         r_cfg = self.client.get("/api/config")
         self.assertEqual(r_cfg.status_code, 200)

@@ -167,6 +167,8 @@ def evaluate_engine(engine: str, label: str, baseline_preds: list[str] | None = 
     y_true = [y for _, y, _ in ADVERSARIAL_BENCHMARK]
     y_pred = []
     slot_tp, slot_fp, slot_fn = 0, 0, 0
+    # Isınma çağrısı (model başlangıç gecikmesini ölçüm dışında bırak)
+    _ = parse_turkish_query(ADVERSARIAL_BENCHMARK[0][0], engine=engine)
     t0 = time.perf_counter()
 
     for query, exp_intent, exp_slots in ADVERSARIAL_BENCHMARK:
@@ -185,7 +187,7 @@ def evaluate_engine(engine: str, label: str, baseline_preds: list[str] | None = 
 
     ms = (time.perf_counter() - t0) * 1000.0 / len(ADVERSARIAL_BENCHMARK)
     acc, mf1, ood_f1 = _intent_macro_f1(y_true, y_pred)
-    lo, hi = bootstrap_ci(y_true, y_pred, lambda yt, yp: _intent_macro_f1(list(yt), list(yp))[1], n_boot=300, seed=42)
+    lo, hi = bootstrap_ci(y_true, y_pred, lambda yt, yp: _intent_macro_f1(list(yt), list(yp))[1], n_boot=1000, seed=42)
     s_prec = slot_tp / max(1, slot_tp + slot_fp)
     s_rec = slot_tp / max(1, slot_tp + slot_fn)
     s_f1 = (2 * s_prec * s_rec / (s_prec + s_rec)) if (s_prec + s_rec) else 0.0

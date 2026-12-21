@@ -8,12 +8,21 @@ import tempfile
 import unittest
 
 import numpy as np
-from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import api as yolenerji_api  # noqa: E402
+try:
+    from PIL import Image, ImageDraw  # type: ignore
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
+
+try:
+    import api as yolenerji_api  # noqa: E402
+    HAS_FLASK = True
+except ImportError:
+    HAS_FLASK = False
 from yolenerji.db import YolEnerjiDB  # noqa: E402
 from yolenerji.energy import BODIES  # noqa: E402
 from yolenerji.network import synthetic_corridor  # noqa: E402
@@ -109,6 +118,7 @@ class TrackerAndROITests(unittest.TestCase):
 class VisibilityAndStreamingTests(unittest.TestCase):
     """Issues #46 & #51: annotate=False kompakt akış, varsayılan yolov8s ve düşük görüş algılama."""
 
+    @unittest.skipUnless(HAS_PIL, "Pillow kurulu değil (yalnız core CI)")
     def test_yolo_default_repo_is_yolov8s_and_heuristic_no_annotate(self):
         self.assertIn("yolov8s", YOLORoadDetector.RDD_REPO)
         det = HeuristicRoadDetector()
@@ -210,6 +220,7 @@ class GPSClusteringAndClosedLoopTests(unittest.TestCase):
         self.assertTrue(ev_cd["cooldown_active"])
 
 
+@unittest.skipUnless(HAS_FLASK and HAS_PIL, "Flask/Pillow kurulu değil (yalnız core CI)")
 class V5RealtimeAPITests(unittest.TestCase):
     """v5 Streaming, Look-Ahead, Closed-Loop API ve HUD HTML sözleşme testleri."""
 
