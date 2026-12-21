@@ -341,7 +341,7 @@ class HeuristicRoadDetector:
             scene_title=cfg["title"],
         )
 
-    def inspect_image_bytes(self, image_bytes: bytes) -> RoadInspection:
+    def inspect_image_bytes(self, image_bytes: bytes, annotate: bool = True) -> RoadInspection:
         try:
             from PIL import Image  # type: ignore
         except ImportError as exc:
@@ -386,7 +386,7 @@ class HeuristicRoadDetector:
 
         dets_t = tuple(dets[:6])
         rdi = compute_rdi(dets_t)
-        b64 = draw_detections_png_b64(img, dets_t)
+        b64 = draw_detections_png_b64(img, dets_t) if annotate else None
         return RoadInspection(
             detections=dets_t,
             rdi=rdi,
@@ -402,7 +402,7 @@ class HeuristicRoadDetector:
 class YOLORoadDetector:
     """Ultralytics YOLOv8 + Hugging Face ağırlıklarıyla gerçek yol hasarı ve trafik işareti tespiti."""
 
-    RDD_REPO = "dronefreak/rdd2022-yolov8m"
+    RDD_REPO = "dronefreak/rdd2022-yolov8s"
     RDD_FILE = "best.pt"
     SIGN_REPO = "nezahatkorkmaz/traffic-sign-detection"
     SIGN_FILE = "trafic.pt"
@@ -457,7 +457,7 @@ class YOLORoadDetector:
                 out.append(Detection(kind, code, label, conf, norm))
         return out
 
-    def inspect_image_bytes(self, image_bytes: bytes) -> RoadInspection:
+    def inspect_image_bytes(self, image_bytes: bytes, annotate: bool = True) -> RoadInspection:
         from PIL import Image  # type: ignore
 
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
@@ -473,8 +473,154 @@ class YOLORoadDetector:
             detected_speed_limit_kmh=extract_speed_limit(dets_t),
             warnings=extract_warnings(dets_t, rdi),
             backend=self.name,
-            annotated_png_b64=draw_detections_png_b64(img, dets_t),
+            annotated_png_b64=draw_detections_png_b64(img, dets_t) if annotate else None,
             scene_title="YOLOv8 Dashcam Analizi",
+        )
+
+    def inspect_sample(self, sample_id: str) -> RoadInspection:
+        cfg = SAMPLE_SCENES[sample_id]
+        img = _render_scene_image(cfg)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return self.inspect_image_bytes(buf.getvalue())
+
+
+class ONNXRoadDetector:
+    """Hafif ONNX Runtime tabanlı YOLOv8s-RDD çıkarım motoru (Issue #46).
+
+    `ultralytics` veya `torch` gerektirmez; yalnızca `onnxruntime` + `numpy` + `Pillow` ile
+    düşük gecikmeli CPU/GPU çıkarımı yapar ve canlı akışta `annotate=False` destekler.
+    """
+
+    DEFAULT_MODEL_PATHS = (
+        Path(__file__).resolve().parents[1] / "web" / "assets" / "models" / "yolov8s_rdd_int8.onnx",
+        Path(__file__).resolve().parents[1] / "web" / "assets" / "models" / "yolov8s_rdd.onnx",
+    )
+
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        conf: float = 0.25,
+        iou_nms: float = 0.45,
+        imgsz: int = 640,
+    ):
+        try:
+            import onnxruntime as ort  # type: ignore
+        except ImportError as exc:
+            raise ImportError("ONNXRoadDetector için 'onnxruntime' kurulu olmalıdır: pip install onnxruntime") from exc
+
+        resolved: Path | None = Path(model_path) if model_path else None
+        if resolved is None:
+            for cand in self.DEFAULT_MODEL_PATHS:
+                if cand.exists():
+                    resolved = cand
+                    break
+        if resolved is None or not resolved.exists():
+            raise FileNotFoundError(
+                "ONNX YOLOv8s-RDD ağırlığı bulunamadı. `python scripts/export_onnx.py` ile oluşturabilirsiniz."
+            )
+
+        self._session = ort.InferenceSession(str(resolved), providers=["CPUExecutionProvider"])
+        inp = self._session.get_inputs()[0]
+        self._input_name = inp.name
+        shape = inp.shape
+        if isinstance(shape, (list, tuple)) and len(shape) == 4 and isinstance(shape[2], int) and shape[2] > 0:
+            self.imgsz = int(shape[2])
+        else:
+            self.imgsz = int(imgsz)
+        self.conf = float(conf)
+        self.iou_nms = float(iou_nms)
+        self.name = f"onnx:{resolved.name}"
+
+    @staticmethod
+    def _nms_boxes(boxes: np.ndarray, scores: np.ndarray, iou_thresh: float) -> list[int]:
+        if len(boxes) == 0:
+            return []
+        order = np.argsort(scores)[::-1]
+        keep: list[int] = []
+        while order.size > 0:
+            i = int(order[0])
+            keep.append(i)
+            if order.size == 1:
+                break
+            xx1 = np.maximum(boxes[i, 0], boxes[order[1:], 0])
+            yy1 = np.maximum(boxes[i, 1], boxes[order[1:], 1])
+            xx2 = np.minimum(boxes[i, 2], boxes[order[1:], 2])
+            yy2 = np.minimum(boxes[i, 3], boxes[order[1:], 3])
+            inter = np.maximum(0.0, xx2 - xx1) * np.maximum(0.0, yy2 - yy1)
+            area_i = (boxes[i, 2] - boxes[i, 0]) * (boxes[i, 3] - boxes[i, 1])
+            area_o = (boxes[order[1:], 2] - boxes[order[1:], 0]) * (boxes[order[1:], 3] - boxes[order[1:], 1])
+            iou = inter / np.maximum(1e-9, area_i + area_o - inter)
+            order = order[1:][iou <= iou_thresh]
+        return keep
+
+    def _preprocess(self, img) -> tuple[np.ndarray, float, float, float]:
+        from PIL import Image  # type: ignore
+
+        w, h = img.size
+        s = self.imgsz
+        scale = min(s / max(1, w), s / max(1, h))
+        nw, nh = int(round(w * scale)), int(round(h * scale))
+        resized = img.resize((nw, nh), Image.BILINEAR)
+        canvas = Image.new("RGB", (s, s), (114, 114, 114))
+        pad_x, pad_y = (s - nw) // 2, (s - nh) // 2
+        canvas.paste(resized, (pad_x, pad_y))
+        arr = np.asarray(canvas, dtype=np.float32) / 255.0
+        blob = np.transpose(arr, (2, 0, 1))[None, ...]  # (1, 3, H, W)
+        return blob, scale, float(pad_x), float(pad_y)
+
+    def inspect_image_bytes(self, image_bytes: bytes, annotate: bool = True) -> RoadInspection:
+        from PIL import Image  # type: ignore
+
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        w, h = img.size
+        blob, scale, pad_x, pad_y = self._preprocess(img)
+        raw_out = self._session.run(None, {self._input_name: blob})[0]
+        # YOLOv8 ONNX çıktısı: (1, 4 + num_classes, N) -> (N, 4 + num_classes)
+        preds = np.squeeze(raw_out, axis=0)
+        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
+            preds = preds.T
+
+        idx_map = {0: "D00", 1: "D10", 2: "D20", 3: "D40"}
+        dets: list[Detection] = []
+        if preds.ndim == 2 and preds.shape[1] >= 5:
+            cls_scores = preds[:, 4:]
+            cls_ids = np.argmax(cls_scores, axis=1)
+            confs = cls_scores[np.arange(len(preds)), cls_ids]
+            mask = confs >= self.conf
+            if np.any(mask):
+                p = preds[mask]
+                c_ids = cls_ids[mask]
+                c_vals = confs[mask]
+                cx, cy, bw, bh = p[:, 0], p[:, 1], p[:, 2], p[:, 3]
+                x1 = np.clip((cx - 0.5 * bw - pad_x) / scale / max(1, w), 0.0, 1.0)
+                y1 = np.clip((cy - 0.5 * bh - pad_y) / scale / max(1, h), 0.0, 1.0)
+                x2 = np.clip((cx + 0.5 * bw - pad_x) / scale / max(1, w), 0.0, 1.0)
+                y2 = np.clip((cy + 0.5 * bh - pad_y) / scale / max(1, h), 0.0, 1.0)
+                boxes = np.stack([x1, y1, x2, y2], axis=1)
+                for keep_i in self._nms_boxes(boxes, c_vals, self.iou_nms):
+                    code = idx_map.get(int(c_ids[keep_i]), "D00")
+                    dets.append(
+                        Detection(
+                            "damage",
+                            code,
+                            DAMAGE_CLASSES[code]["label_tr"],
+                            float(c_vals[keep_i]),
+                            tuple(float(v) for v in boxes[keep_i]),  # type: ignore[arg-type]
+                        )
+                    )
+
+        dets_t = tuple(dets)
+        rdi = compute_rdi(dets_t)
+        return RoadInspection(
+            detections=dets_t,
+            rdi=rdi,
+            risk_level=risk_level_from_rdi(rdi),
+            detected_speed_limit_kmh=extract_speed_limit(dets_t),
+            warnings=extract_warnings(dets_t, rdi),
+            backend=self.name,
+            annotated_png_b64=draw_detections_png_b64(img, dets_t) if annotate else None,
+            scene_title="ONNX YOLOv8s-RDD Analizi",
         )
 
     def inspect_sample(self, sample_id: str) -> RoadInspection:
@@ -550,12 +696,18 @@ def inspect_frames_for_segment(
 
 
 def get_road_detector(backend: str = "heuristic", damage_weights: str | None = None, sign_weights: str | None = None):
-    """Yol algılama motoru döndürür: `'heuristic'` | `'yolo'` | `'auto'`."""
+    """Yol algılama motoru döndürür: `'heuristic'` | `'onnx'` | `'yolo'` | `'auto'`."""
     if backend == "heuristic":
         return HeuristicRoadDetector()
+    if backend == "onnx":
+        return ONNXRoadDetector(model_path=damage_weights)
     if backend == "yolo":
         return YOLORoadDetector(damage_weights=damage_weights, sign_weights=sign_weights)
     if backend == "auto":
+        try:
+            return ONNXRoadDetector(model_path=damage_weights)
+        except Exception:  # noqa: BLE001
+            pass
         try:
             return YOLORoadDetector(damage_weights=damage_weights, sign_weights=sign_weights, local_files_only=True)
         except Exception:  # noqa: BLE001

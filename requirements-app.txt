@@ -4,3 +4,4 @@ streamlit
 pydeck
 Flask
 Pillow
+onnxruntime

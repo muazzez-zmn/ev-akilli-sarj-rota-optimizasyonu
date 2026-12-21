@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f7a53">
-<title>YolEnerji v4 · Çok Modlu Akıllı EV Yolculuk Platformu</title>
+<title>Yörünge · Çok Modlu Akıllı EV Yolculuk Platformu</title>
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/assets/styles.css">
@@ -27,7 +27,7 @@
  <header class="topbar">
   <a class="brand" href="#top">
    <div class="brand-mark">ϟ</div>
-   <div>YolEnerji v4<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
+   <div>Yörünge<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
   </a>
   <nav class="nav" aria-label="Ana gezinme">
    <button class="nav-btn active" data-tab="tab-route">🗺 Rota Planlayıcı</button>
@@ -394,6 +394,91 @@
 
     <!-- ================= TAB 3: YOLO DASHCAM & CROWDSOURCED HAZARDS ================= -->
     <div class="tab-pane" id="tab-vision">
+     <!-- v5 REAL-TIME ACTIVE CAMERA, TRACKER, HUD & SIMULATOR PANEL (Issues #46-#51) -->
+     <div class="card lab" id="realtime-vision-panel" style="margin-bottom:16px">
+      <div class="list-head">
+       <div>
+        <h3 class="card-title">🎥 Aktif Kamera Yol İzleme, Çoklu Kare Takibi &amp; Sürüş HUD (v5)</h3>
+        <div class="sub">Yolu canlı kamera veya senkronize GPS dashcam simülatörüyle kesintisiz izler; yamuk şerit ROI + N-of-M takipçisiyle yanlış alarmları eleyip sesli/görsel uyarı verir ve kitle haritasını otomatik günceller.</div>
+       </div>
+       <span class="badge warn" id="live-status-pill">○ BEKLEMEDE</span>
+      </div>
+
+      <div class="live-controls-grid">
+       <div class="field" style="margin:0">
+        <label for="live-source-select">GÖRÜNTÜ KAYNAĞI</label>
+        <select class="control" id="live-source-select">
+         <option value="sim_toros" selected>🎬 Jüri Demo Simülatörü — Toroslar Ağır Çukur (D40)</option>
+         <option value="sim_bolu">🎬 Jüri Demo Simülatörü — Bolu Geçidi Çatlaklar</option>
+         <option value="sim_night">🌙 Jüri Demo Simülatörü — Gece / Düşük Görüş Testi</option>
+         <option value="camera">📱 Canlı Arka Kamera (getUserMedia)</option>
+         <option value="video_file">📂 Yerel Dashcam Video Dosyası (.mp4 / .webm)</option>
+        </select>
+       </div>
+       <div class="field" style="margin:0">
+        <label for="live-fps-select">HEDEF TARAMA HIZI</label>
+        <select class="control" id="live-fps-select">
+         <option value="5">5 FPS (Güç Tasarrufu)</option>
+         <option value="8" selected>8 FPS (Dengeli)</option>
+         <option value="12">12 FPS (Yüksek Akıcılık)</option>
+        </select>
+       </div>
+       <div class="field" style="margin:0">
+        <label for="live-alert-mode">SESLİ UYARI (TTS + TON)</label>
+        <select class="control" id="live-alert-mode">
+         <option value="all" selected>🔊 Tümü (TTS + İkaz Tonu)</option>
+         <option value="critical">🚨 Sadece Kritik (Çukur / Hız)</option>
+         <option value="mute">🔇 Sessiz</option>
+        </select>
+       </div>
+       <div class="field" style="margin:0">
+        <div class="range-line"><label for="live-roi-slider" style="margin:0">ŞERİT ROI UFUK</label><strong id="live-roi-label">%48</strong></div>
+        <input id="live-roi-slider" type="range" min="32" max="68" step="2" value="48">
+       </div>
+      </div>
+
+      <div id="live-video-file-wrap" style="display:none;margin-top:8px">
+       <input type="file" id="live-video-file" accept="video/mp4,video/webm" class="control">
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+       <button type="button" class="primary" id="live-start-btn" style="width:auto;padding:9px 16px">▶ Canlı İzlemeyi Başlat</button>
+       <button type="button" class="secondary" id="live-stop-btn" disabled style="padding:9px 14px">⏹ Durdur</button>
+       <button type="button" class="secondary brand-outline" id="live-hud-btn" style="padding:9px 14px">🖥 Tam Ekran Sürüş HUD</button>
+       <button type="button" class="secondary" id="live-test-tts-btn" style="padding:9px 14px">🔊 Sesli Uyarı Testi</button>
+      </div>
+
+      <div class="live-alert-banner" id="live-alert-banner" style="display:none"></div>
+
+      <div class="reroute-banner" id="live-reroute-card" style="display:none">
+       <div>
+        <strong>⚡ Kapalı-Döngü Yeniden Rotalama Önerisi (<span class="reroute-cd">10 sn</span>)</strong>
+        <div class="reroute-msg">Bozuk zemin nedeniyle kalan menzil azaldı.</div>
+       </div>
+       <div style="display:flex;gap:6px">
+        <button type="button" class="primary reroute-accept-btn" style="width:auto;padding:7px 12px">✓ Rotayı Güncelle</button>
+        <button type="button" class="secondary reroute-dismiss-btn" style="padding:7px 10px">Reddet</button>
+       </div>
+      </div>
+
+      <div class="live-stage-wrap">
+       <div class="live-stage">
+        <video id="live-video" playsinline muted style="display:none"></video>
+        <canvas id="sim-canvas" width="640" height="380"></canvas>
+        <canvas id="live-overlay" width="640" height="380"></canvas>
+       </div>
+       <div class="live-telemetry-grid">
+        <div class="vkpi">CANLI FPS<strong id="live-fps">0.0 FPS</strong></div>
+        <div class="vkpi">GECİKME (LATENCY)<strong id="live-latency">0 ms</strong></div>
+        <div class="vkpi">ONAYLI RDI (N-of-M)<strong id="live-rdi">%0 (düşük)</strong></div>
+        <div class="vkpi">GPS KONUMU<strong id="live-gps-km">km 0.0</strong></div>
+        <div class="vkpi">OTO. KİTLE BİLDİRİMİ<strong id="live-reports">0</strong></div>
+        <div class="vkpi">KAPALI-DÖNGÜ SoC ETKİSİ<strong id="live-soc-impact">—</strong></div>
+        <div class="vkpi" style="grid-column:span 2">GÖRÜŞ DURUMU &amp; ARKA UÇ<strong id="live-visibility" style="font-size:11.5px">Hazır — Başlat bekleniyor</strong><small id="live-backend" style="color:var(--muted)">auto</small></div>
+       </div>
+      </div>
+     </div>
+
      <div class="v4-grid" style="margin-top:0">
       <div class="card lab" id="vision-lab">
        <div class="list-head">
@@ -533,7 +618,7 @@
   <div class="features-head">
    <span class="eyebrow">✦ Nasıl Çalışır?</span>
    <h2>Dört Yapay Zekâ ve Fizik Katmanı Tek Kapalı Döngüde</h2>
-   <p>YolEnerji, klasik harita uygulamalarının aksine araç fiziği, batarya sağlığı, mola kalitesi ve gerçek yol yüzeyi algılamasını tek motorda birleştirir.</p>
+   <p>Yörünge, klasik harita uygulamalarının aksine araç fiziği, batarya sağlığı, mola kalitesi ve gerçek yol yüzeyi algılamasını tek motorda birleştirir.</p>
   </div>
   <div class="features-grid">
    <article class="feat-card">
@@ -569,7 +654,7 @@
    <div class="footer-brand">
     <a class="brand" href="#top">
      <div class="brand-mark">ϟ</div>
-     <div>YolEnerji v4<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
+     <div>Yörünge<small>TÜRKİYE AKILLI EV SEYAHAT PLATFORMU</small></div>
     </a>
     <p>Türkiye karayollarında elektrikli araç yolculuklarını güvenli, ekonomik, düşük karbonlu ve konforlu hale getirmek için geliştirilmiş açık kaynaklı çok modlu karar destek platformu.</p>
     <div class="footer-badges">
@@ -616,15 +701,63 @@
 
   <div class="footer-bottom">
    <div class="footer-bottom-inner">
-    <span>© 2026 <b>YolEnerji v4</b> · Bilgisayar Mühendisliği Bitirme Projesi · Açık Veri Lisansları: ODbL 1.0 · CC0 · CC BY 4.0</span>
+    <span>© 2026 <b>Yörünge</b> · Bilgisayar Mühendisliği Bitirme Projesi · Açık Veri Lisansları: ODbL 1.0 · CC0 · CC BY 4.0</span>
     <a class="top-btn" href="#top">↑ Yukarı Çık</a>
    </div>
   </div>
  </footer>
 </div>
 
+<!-- FULL-SCREEN NIGHT-SAFE DASHCAM HUD OVERLAY (Issue #48) -->
+<div class="dashcam-hud" id="dashcam-hud" style="display:none" role="dialog" aria-label="Tam Ekran Sürüş HUD">
+ <div class="hud-top-bar">
+  <div class="hud-pill"><small>HIZ</small><strong id="hud-speed">0 km/s</strong></div>
+  <div class="hud-speed-sign" id="hud-limit" title="Tespit edilen hız sınırı">—</div>
+  <div class="hud-pill" style="min-width:160px">
+   <small>ONAYLI RDI</small>
+   <div style="display:flex;align-items:center;gap:8px;width:100%">
+    <strong id="hud-rdi">%0</strong>
+    <div class="hud-rdi-track"><div id="hud-rdi-bar" style="width:0%"></div></div>
+   </div>
+  </div>
+  <div class="hud-pill"><small>KAPALI-DÖNGÜ SoC</small><strong id="hud-soc-impact">Normal</strong></div>
+  <div class="hud-pill"><small>PERFORMANS</small><strong id="hud-fps">0 FPS</strong></div>
+ </div>
+
+ <div class="live-alert-banner" id="hud-alert-banner" style="display:none;margin:0 18px"></div>
+
+ <div class="reroute-banner" id="hud-reroute-card" style="display:none;margin:0 18px">
+  <div>
+   <strong>⚡ Proaktif Yeniden Rotalama (<span class="reroute-cd">10 sn</span>)</strong>
+   <div class="reroute-msg"></div>
+  </div>
+  <div style="display:flex;gap:8px">
+   <button type="button" class="primary reroute-accept-btn" style="width:auto;padding:8px 14px">✓ Kabul Et</button>
+   <button type="button" class="secondary reroute-dismiss-btn" style="padding:8px 12px">Reddet</button>
+  </div>
+ </div>
+
+ <div class="hud-stage">
+  <canvas id="hud-feed-canvas" width="640" height="380"></canvas>
+  <canvas id="hud-overlay" width="640" height="380"></canvas>
+ </div>
+
+ <div class="hud-bottom-bar">
+  <span id="hud-visibility" style="font-size:12.5px;color:#cbd5e1">Görüş normal</span>
+  <div style="display:flex;gap:10px;align-items:center">
+   <select class="control" id="hud-alert-mode" style="width:auto;background:#1e293b;color:#f8fafc;border-color:#334155">
+    <option value="all" selected>🔊 Sesli Uyarı: Tümü</option>
+    <option value="critical">🚨 Sadece Kritik</option>
+    <option value="mute">🔇 Sessiz</option>
+   </select>
+   <button type="button" class="secondary" id="hud-close-btn" style="background:#dc2626;color:#fff;border:none;padding:10px 18px;font-weight:800">✕ HUD'dan Çık</button>
+  </div>
+ </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/assets/app.js"></script>
+<script src="/assets/realtime_dashcam.js"></script>
 </body>
 </html>

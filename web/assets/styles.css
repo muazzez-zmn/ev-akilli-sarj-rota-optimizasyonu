@@ -1350,3 +1350,143 @@ input[type=range] {
   .vision-kpis { grid-template-columns: 1fr; }
   .live-pill { display: none; }
 }
+
+
+/* ---------------- v5 REAL-TIME ACTIVE CAMERA & FULLSCREEN DASHCAM HUD ---------------- */
+.live-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.live-stage-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 12px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .live-stage-wrap { grid-template-columns: 1fr; }
+}
+.live-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 640 / 380;
+  background: #0b1120;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+}
+.live-stage video,
+.live-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#live-overlay { pointer-events: none; }
+.live-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.live-alert-banner {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  background: #0284c7;
+}
+.live-alert-banner.critical { background: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25); }
+.live-alert-banner.warn { background: #d97706; }
+.reroute-banner {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #10b981;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.dashcam-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #020617;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+  gap: 10px;
+}
+.hud-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 10px 16px;
+}
+.hud-pill { display: flex; flex-direction: column; gap: 2px; }
+.hud-pill small { font-size: 10px; color: #94a3b8; letter-spacing: 0.8px; font-weight: 700; }
+.hud-pill strong { font-size: 16px; font-weight: 800; color: #f8fafc; }
+.hud-speed-sign {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #0f172a;
+  border: 5px solid #dc2626;
+  display: grid;
+  place-items: center;
+  font: 900 18px 'Manrope', sans-serif;
+}
+.hud-rdi-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.hud-rdi-track > div { height: 100%; transition: width 0.2s ease; }
+.hud-stage {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  background: #000;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #1e293b;
+}
+.hud-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.hud-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 10px 16px;
+}

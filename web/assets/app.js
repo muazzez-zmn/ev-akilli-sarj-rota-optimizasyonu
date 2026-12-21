@@ -897,7 +897,7 @@ function exportMarkdownReport() {
   if (!lastData) return;
   const c = lastData.chosen, w = lastData.world || {};
   const lines = [
-    '# YolEnerji v4 Yolculuk Özeti', '',
+    '# Yörünge Yolculuk Özeti', '',
     '- **Rota:** ' + (lastPayload.scenario === '__custom__' ? (lastPayload.origin_city + ' → ' + lastPayload.dest_city) : (LABELS[lastPayload.scenario] || lastPayload.scenario)) + ' (' + fmt(lastData.meta?.route_km || c.km) + ' km)',
     '- **Mod / Mola Profili / Bekleme Modeli:** ' + lastPayload.mode + ' / ' + (w.break_profile || 'dengeli') + ' / ' + (w.waiting_model || 'ml_nn'),
     '- **Toplam Süre:** ' + timeText(c.total_min) + ' | **Ücret:** ' + fmt(c.fee_try) + ' TL | **Yıpranma:** ' + fmt(c.wear_try) + ' TL | **CO₂:** ' + fmt(c.co2_kg, 1) + ' kg',
@@ -911,7 +911,7 @@ function exportMarkdownReport() {
   });
   const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'yolenerji_v4_yolculuk.md'; a.click();
+  a.href = URL.createObjectURL(blob); a.download = 'yorunge_yolculuk.md'; a.click();
   notify('Yolculuk özeti (.md) indirildi.');
 }
 
@@ -1070,5 +1070,22 @@ window.addEventListener('resize', () => {
   if (lastData) renderChart(lastData.pareto || []);
   if (lastWaitData) renderWaitChart(lastWaitData);
 });
+
+window.YorungeApp = {
+  getMap: () => map,
+  getLastData: () => lastData,
+  getLastPayload: () => lastPayload,
+  activeHazardScenario,
+  calculate,
+  loadHazards,
+  loadHealth,
+  notify,
+  switchTab,
+  setRdiAndSpeed: (rdi, speedLimit) => {
+    $('rdi').value = Math.round(Math.max(0, Math.min(1, Number(rdi || 0))) * 20) * 5;
+    detectedSpeedLimit = speedLimit || null;
+    syncRdiLabel();
+  },
+};
 
 boot();

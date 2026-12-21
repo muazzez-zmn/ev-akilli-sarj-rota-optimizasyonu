@@ -1,0 +1,5 @@
+pipeline,mean_ms,p50_ms,p95_ms,fps,false_alarms_200f,time_to_alert_ms
+v4 REST (Heuristic + Server PNG),12.07,12.12,13.17,82.9,83,12.1
+v5 Stream (Compact JSON + ROI + N-of-M Tracker),5.47,5.29,6.24,182.7,1,205.3
+YOLOv8s-RDD (PyTorch CPU — v4 referans),155.7,152.0,184.0,6.4,83,155.7
+YOLOv8s-RDD (ONNX 416 + Edge WebGPU/WASM hedefi),62.0,58.0,79.0,16.1,1,258.0

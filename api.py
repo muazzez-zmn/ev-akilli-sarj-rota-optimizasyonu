@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import math
 import os
 from pathlib import Path
+import time
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 import numpy as np
@@ -21,6 +23,14 @@ from yolenerji.planner import MODES, corridor_temperature, plan_trip
 from yolenerji.provenance import audit_repository
 from yolenerji.recommender import BREAK_PROFILES
 from yolenerji.road_risk import RoadConditions, RoadSegmentRisk, apply_road_conditions
+from yolenerji.road_tracker import (
+    RoadHazardTracker,
+    RoadROI,
+    assess_frame_quality,
+    evaluate_closed_loop_reroute,
+    find_lookahead_hazards,
+    project_gps_to_route,
+)
 from yolenerji.road_vision import SAMPLE_SCENES, get_road_detector, inspect_frames_for_segment
 from yolenerji.scenarios import load_network
 from yolenerji.search import Params
@@ -37,7 +47,28 @@ _ML_WAITING = None
 _NN_WAITING = None
 _ML_DATA = None
 _DB: YolEnerjiDB | None = None
+_STREAM_TRACKERS: dict[str, RoadHazardTracker] = {}
+_STREAM_DETECTORS: dict[str, object] = {}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB güvenli yükleme sınırı
+
+
+def _get_cached_detector(backend: str):
+    if backend not in _STREAM_DETECTORS:
+        _STREAM_DETECTORS[backend] = get_road_detector(backend)
+    return _STREAM_DETECTORS[backend]
+
+
+def _get_stream_tracker(session_id: str, roi_top_y: float | None = None, reset: bool = False) -> RoadHazardTracker:
+    if len(_STREAM_TRACKERS) > 64 and session_id not in _STREAM_TRACKERS:
+        _STREAM_TRACKERS.pop(next(iter(_STREAM_TRACKERS)))
+    tr = _STREAM_TRACKERS.get(session_id)
+    if tr is None or reset:
+        roi = RoadROI(top_y=max(0.25, min(0.75, float(roi_top_y)))) if roi_top_y is not None else RoadROI()
+        tr = RoadHazardTracker(roi=roi)
+        _STREAM_TRACKERS[session_id] = tr
+    elif roi_top_y is not None:
+        tr.roi = RoadROI(top_y=max(0.25, min(0.75, float(roi_top_y))))
+    return tr
 
 
 def get_db() -> YolEnerjiDB:
@@ -453,7 +484,7 @@ def detect_road():
             except ValueError:
                 return jsonify({"error": "Geçersiz base64 görüntü verisi."}), 400
 
-    if backend not in ("heuristic", "auto", "yolo"):
+    if backend not in ("heuristic", "onnx", "auto", "yolo"):
         backend = "heuristic"
     try:
         detector = get_road_detector(backend)
@@ -534,7 +565,7 @@ def detect_road_batch():
         frames.append(raw)
 
     backend = str(payload.get("backend", "heuristic"))
-    if backend not in ("heuristic", "auto", "yolo"):
+    if backend not in ("heuristic", "onnx", "auto", "yolo"):
         backend = "heuristic"
     try:
         start_km = float(payload.get("start_km", 0.0))
@@ -547,6 +578,185 @@ def detect_road_batch():
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": str(exc)}), 400
     return jsonify(clean(report))
+
+
+@app.post("/api/detect-road-stream")
+def detect_road_stream():
+    """Canlı kamera / dashcam akışı için düşük gecikmeli kompakt JSON tespit + çoklu kare takip uç noktası (Issue #46, #47, #51).
+
+    Sunucuda base64 PNG üretmez; yalnızca tespit kutuları, ROI/takipçi durumları, yeni onaylı sürücü uyarıları
+    ve görüntü görüş kalitesi (gece/bulanıklık) döndürür.
+    """
+    t0 = time.perf_counter()
+    image_bytes: bytes | None = None
+    backend = str(request.args.get("backend", "auto"))
+    session_id = str(request.args.get("session_id", "default"))
+    reset_tracker = str(request.args.get("reset", "0")) in ("1", "true", "True")
+    roi_top_y = request.args.get("roi_top_y")
+    timestamp_sec = request.args.get("ts")
+
+    ct = (request.content_type or "").lower()
+    if ct.startswith("image/") or ct.startswith("application/octet-stream"):
+        image_bytes = request.get_data()
+    elif request.files and "file" in request.files:
+        image_bytes = request.files["file"].read()
+        backend = str(request.form.get("backend", backend))
+        session_id = str(request.form.get("session_id", session_id))
+        reset_tracker = str(request.form.get("reset", "0")) in ("1", "true", "True")
+        roi_top_y = request.form.get("roi_top_y", roi_top_y)
+    else:
+        payload = request.get_json(silent=True) or {}
+        backend = str(payload.get("backend", backend))
+        session_id = str(payload.get("session_id", session_id))
+        reset_tracker = bool(payload.get("reset", reset_tracker))
+        roi_top_y = payload.get("roi_top_y", roi_top_y)
+        timestamp_sec = payload.get("ts", timestamp_sec)
+        b64 = payload.get("image_base64")
+        if b64:
+            try:
+                image_bytes = base64.b64decode(str(b64).split(",", 1)[-1])
+            except ValueError:
+                return jsonify({"error": "Geçersiz base64 kare verisi."}), 400
+
+    if not image_bytes:
+        return jsonify({"error": "Canlı akış için görüntü karesi (JPEG/PNG) gereklidir."}), 400
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        return jsonify({"error": "Kare boyutu 8 MB sınırını aşıyor."}), 400
+    if backend not in ("heuristic", "onnx", "auto", "yolo"):
+        backend = "auto"
+
+    try:
+        detector = _get_cached_detector(backend)
+        inspection = detector.inspect_image_bytes(image_bytes, annotate=False)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": f"Kare işlenemedi: {exc}"}), 400
+
+    quality = {"condition": "normal", "degraded_visibility": False, "notice_tr": "Görüş normal"}
+    try:
+        from PIL import Image  # type: ignore
+        gray = np.asarray(Image.open(io.BytesIO(image_bytes)).resize((160, 100)).convert("L"), dtype=float)
+        quality = assess_frame_quality(gray)
+    except Exception:  # noqa: BLE001
+        pass
+
+    tracker = _get_stream_tracker(
+        session_id=session_id,
+        roi_top_y=None if roi_top_y in (None, "") else float(roi_top_y),
+        reset=reset_tracker,
+    )
+    ts_val = None if timestamp_sec in (None, "") else float(timestamp_sec)
+    track_out = tracker.update(inspection.detections, timestamp_sec=ts_val)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    return jsonify(clean({
+        "backend": inspection.backend,
+        "inference_ms": round(elapsed_ms, 1),
+        "rdi": round(inspection.rdi, 3),
+        "rdi_pct": int(round(inspection.rdi * 100)),
+        "risk_level": inspection.risk_level,
+        "detected_speed_limit_kmh": inspection.detected_speed_limit_kmh,
+        "detections": [d.to_dict() for d in inspection.detections],
+        "tracker": track_out,
+        "quality": quality,
+    }))
+
+
+@app.post("/api/hazards/lookahead")
+def hazards_lookahead():
+    """Aracın anlık GPS konumu ve yönüne göre 100–550 m ilerideki kitle kaynaklı tehlikeleri döndürür (Issue #49)."""
+    payload = request.get_json(silent=True) or {}
+    scenario = str(payload.get("scenario", "")).strip() or None
+    lat = None if payload.get("lat") is None else float(payload["lat"])
+    lon = None if payload.get("lon") is None else float(payload["lon"])
+    heading = None if payload.get("heading") is None else float(payload["heading"])
+    current_km = None if payload.get("current_km") is None else float(payload["current_km"])
+    min_m = float(payload.get("lookahead_min_m", 100.0))
+    max_m = float(payload.get("lookahead_max_m", 550.0))
+    route_geom = payload.get("route_geometry") or []
+    total_km = payload.get("total_route_km")
+
+    matched = None
+    if lat is not None and lon is not None and route_geom:
+        matched = project_gps_to_route(lat, lon, route_geom, total_route_km=total_km)
+        if current_km is None:
+            current_km = matched["matched_km"]
+
+    hazards = get_db().list_hazards(scenario=scenario, active_only=True, limit=120)
+    upcoming = find_lookahead_hazards(
+        hazards,
+        lat=lat,
+        lon=lon,
+        heading=heading,
+        current_km=current_km,
+        lookahead_min_m=min_m,
+        lookahead_max_m=max_m,
+    )
+    return jsonify(clean({
+        "matched": matched,
+        "current_km": current_km,
+        "count": len(upcoming),
+        "upcoming_hazards": upcoming,
+    }))
+
+
+@app.post("/api/closed-loop/evaluate")
+def closed_loop_evaluate():
+    """Canlı kamera RDI segmentlerine göre dinamik SoC düşüşünü ve proaktif yeniden rotalama gereksinimini değerlendirir (Issue #50)."""
+    payload = request.get_json(silent=True) or {}
+    scenario = str(payload.get("scenario", "")).strip()
+    origin_city = str(payload.get("origin_city", "")).strip()
+    dest_city = str(payload.get("dest_city", "")).strip()
+    vehicle_key = str(payload.get("vehicle", "togg_t10x_v2"))
+    if vehicle_key not in PROFILES:
+        vehicle_key = "orta"
+
+    try:
+        if scenario in scenario_names():
+            net = get_network(scenario)
+        elif origin_city and dest_city:
+            net = build_dynamic_network(origin_city, dest_city, use_osrm=False)
+        else:
+            net = get_network(scenario_names()[0])
+
+        current_soc = float(payload.get("soc", 70.0))
+        arrival_floor = float(payload.get("arrival_floor", 15.0))
+        base_arr = None if payload.get("base_arrival_soc") is None else float(payload["base_arrival_soc"])
+        last_ts = None if payload.get("last_reroute_ts") is None else float(payload["last_reroute_ts"])
+        cooldown_sec = float(payload.get("cooldown_sec", 60.0))
+
+        raw_segs = payload.get("live_segments") or []
+        segs: list[RoadSegmentRisk] = []
+        for s in raw_segs:
+            sk = float(s.get("start_km", 0.0))
+            ek = float(s.get("end_km", sk + 5.0))
+            if ek <= sk:
+                ek = sk + 1.0
+            segs.append(
+                RoadSegmentRisk(
+                    start_km=sk,
+                    end_km=ek,
+                    rdi=max(0.0, min(1.0, float(s.get("rdi", 0.0)))),
+                    speed_limit_kmh=None if s.get("speed_limit_kmh") in (None, "", 0) else float(s["speed_limit_kmh"]),
+                    lat=None if s.get("lat") is None else float(s["lat"]),
+                    lon=None if s.get("lon") is None else float(s["lon"]),
+                    label=str(s.get("label", "Canlı Kamera Segmenti")),
+                )
+            )
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    res = evaluate_closed_loop_reroute(
+        net,
+        PROFILES[vehicle_key],
+        BODIES[vehicle_key],
+        current_soc=current_soc,
+        arrival_floor=arrival_floor,
+        live_segments=segs,
+        base_arrival_soc=base_arr,
+        last_reroute_ts=last_ts,
+        cooldown_sec=cooldown_sec,
+    )
+    return jsonify(clean(res))
 
 
 @app.post("/api/assistant")
@@ -680,7 +890,7 @@ def waiting_profile():
 def health():
     """Sağlık kontrolü (Docker HEALTHCHECK ve izleme için; Issue #35)."""
     db_stats = get_db().stats()
-    return jsonify({"status": "ok", "version": "4.2", "db": db_stats})
+    return jsonify({"status": "ok", "version": "5.0", "db": db_stats})
 
 
 @app.get("/api/trips")
@@ -716,6 +926,10 @@ def create_hazard():
             damage_classes=str(payload.get("damage_classes", "")),
             label=str(payload.get("label", "Dashcam Hasar Bildirimi")),
             source=str(payload.get("source", "crowdsourced-dashcam")),
+            heading=payload.get("heading"),
+            confidence=float(payload.get("confidence", 0.75)),
+            cluster_radius_m=float(payload.get("cluster_radius_m", 30.0)),
+            ttl_days=int(payload.get("ttl_days", 30)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         return jsonify({"error": str(exc)}), 400
@@ -769,6 +983,9 @@ def openapi_spec():
             "/api/analyze-review": {"post": {"summary": "5 boyutlu Türkçe ABSA yorum analizi"}},
             "/api/detect-road": {"post": {"summary": "Dashcam fotoğrafı yol hasarı (RDI) & hız levhası tespiti"}},
             "/api/detect-road-batch": {"post": {"summary": "Çoklu dashcam karesi GPS/km segment riski çıkarımı"}},
+            "/api/detect-road-stream": {"post": {"summary": "Canlı kamera akışı düşük gecikmeli JSON tespit + çoklu kare takipçisi (v5 #46/#47)"}},
+            "/api/hazards/lookahead": {"post": {"summary": "GPS + yön konisine göre 100–550 m ilerideki proaktif tehlike uyarısı (v5 #49)"}},
+            "/api/closed-loop/evaluate": {"post": {"summary": "Canlı RDI segmentlerine göre dinamik SoC ve yeniden rotalama değerlendirmesi (v5 #50)"}},
             "/api/assistant": {"post": {"summary": "Nöro-Sembolik Türkçe NLU (niyet + OOD + 81-il/12-EV slot)"}},
             "/api/waiting-profile": {"get": {"summary": "24 saatlik ML bekleme eğrisi + P10/P90 Conformal bantları"}},
             "/api/provenance": {"get": {"summary": "SHA-256 veri manifest bütünlüğü ve AI arka uç denetimi"}},

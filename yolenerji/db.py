@@ -10,13 +10,14 @@ Tablolar:
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sqlite3
 from typing import Any, Iterator
 
 from .road_risk import RoadSegmentRisk
+from .road_tracker import haversine_m, heading_diff_deg
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB_PATH = ROOT / "data" / "yolenerji.db"
@@ -76,7 +77,12 @@ class YolEnerjiDB:
                     damage_classes TEXT DEFAULT '',
                     label TEXT DEFAULT '',
                     source TEXT DEFAULT 'crowdsourced-dashcam',
-                    active INTEGER NOT NULL DEFAULT 1
+                    active INTEGER NOT NULL DEFAULT 1,
+                    report_count INTEGER NOT NULL DEFAULT 1,
+                    confidence REAL NOT NULL DEFAULT 0.75,
+                    heading REAL,
+                    last_seen_at TEXT,
+                    expires_at TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS poi_reviews (
@@ -92,6 +98,22 @@ class YolEnerjiDB:
                 );
                 """
             )
+            self._ensure_hazard_columns(conn)
+
+    @staticmethod
+    def _ensure_hazard_columns(conn: sqlite3.Connection) -> None:
+        """Eski SQLite veritabanlarını geriye dönük uyumlu şekilde v5 kümeleme sütunlarına yükseltir (Issue #49)."""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(road_hazards)").fetchall()}
+        migrations = (
+            ("report_count", "INTEGER NOT NULL DEFAULT 1"),
+            ("confidence", "REAL NOT NULL DEFAULT 0.75"),
+            ("heading", "REAL"),
+            ("last_seen_at", "TEXT"),
+            ("expires_at", "TEXT"),
+        )
+        for col, ddl in migrations:
+            if col not in existing:
+                conn.execute(f"ALTER TABLE road_hazards ADD COLUMN {col} {ddl}")
 
     @staticmethod
     def _now_iso() -> str:
@@ -160,6 +182,10 @@ class YolEnerjiDB:
         damage_classes: str = "",
         label: str = "",
         source: str = "crowdsourced-dashcam",
+        heading: float | None = None,
+        confidence: float = 0.75,
+        cluster_radius_m: float = 30.0,
+        ttl_days: int = 30,
     ) -> dict[str, Any]:
         # Doğrulama için RoadSegmentRisk inşa et
         seg = RoadSegmentRisk(
@@ -171,30 +197,112 @@ class YolEnerjiDB:
             lon=None if lon is None else float(lon),
             label=str(label or "Kitle Kaynaklı Hasar"),
         )
-        now = self._now_iso()
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        expires = (now_dt + timedelta(days=max(1, int(ttl_days)))).isoformat()
+        conf = max(0.1, min(0.99, float(confidence)))
+        hdg = None if heading in (None, "") else float(heading) % 360.0
+
         with self._connect() as conn:
+            # Uzamsal-zamansal kümeleme (Issue #49): aynı koridor/yön üzerinde <= cluster_radius_m
+            # mesafedeki mevcut aktif hasarla birleştir
+            if seg.lat is not None and seg.lon is not None and cluster_radius_m > 0:
+                candidates = conn.execute(
+                    "SELECT * FROM road_hazards WHERE scenario = ? AND active = 1 AND lat IS NOT NULL AND lon IS NOT NULL",
+                    (str(scenario),),
+                ).fetchall()
+                for row in candidates:
+                    dist_m = haversine_m(seg.lat, seg.lon, float(row["lat"]), float(row["lon"]))
+                    if dist_m > float(cluster_radius_m):
+                        continue
+                    if hdg is not None and row["heading"] is not None and heading_diff_deg(hdg, float(row["heading"])) > 60.0:
+                        continue
+                    old_cnt = max(1, int(row["report_count"] or 1))
+                    new_cnt = old_cnt + 1
+                    new_rdi = float((float(row["rdi"]) * old_cnt + seg.rdi) / new_cnt)
+                    new_conf = min(0.99, max(float(row["confidence"] or 0.75), conf) + 0.08)
+                    old_cls = [c.strip() for c in str(row["damage_classes"] or "").split(",") if c.strip()]
+                    new_cls = [c.strip() for c in str(damage_classes or "").split(",") if c.strip()]
+                    merged_cls = ",".join(dict.fromkeys(old_cls + new_cls))
+                    merged_speed = seg.speed_limit_kmh
+                    if row["speed_limit_kmh"] is not None:
+                        merged_speed = (
+                            min(float(row["speed_limit_kmh"]), float(seg.speed_limit_kmh))
+                            if seg.speed_limit_kmh is not None
+                            else float(row["speed_limit_kmh"])
+                        )
+                    conn.execute(
+                        """
+                        UPDATE road_hazards
+                        SET rdi = ?, speed_limit_kmh = ?, damage_classes = ?, report_count = ?,
+                            confidence = ?, last_seen_at = ?, expires_at = ?
+                        WHERE id = ?
+                        """,
+                        (new_rdi, merged_speed, merged_cls, new_cnt, new_conf, now, expires, int(row["id"])),
+                    )
+                    return {
+                        "id": int(row["id"]),
+                        "created_at": row["created_at"],
+                        "last_seen_at": now,
+                        "expires_at": expires,
+                        "scenario": str(scenario),
+                        "damage_classes": merged_cls,
+                        "source": str(source),
+                        "report_count": new_cnt,
+                        "confidence": round(new_conf, 3),
+                        "heading": row["heading"] if row["heading"] is not None else hdg,
+                        "clustered": True,
+                        "start_km": round(float(row["start_km"]), 1),
+                        "end_km": round(float(row["end_km"]), 1),
+                        "rdi": round(new_rdi, 3),
+                        "speed_limit_kmh": merged_speed,
+                        "lat": float(row["lat"]),
+                        "lon": float(row["lon"]),
+                        "label": str(row["label"] or seg.label),
+                    }
+
             cur = conn.execute(
                 """
                 INSERT INTO road_hazards (created_at, scenario, start_km, end_km, lat, lon, rdi,
-                                          speed_limit_kmh, damage_classes, label, source, active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                                          speed_limit_kmh, damage_classes, label, source, active,
+                                          report_count, confidence, heading, last_seen_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)
                 """,
                 (
                     now, str(scenario), seg.start_km, seg.end_km, seg.lat, seg.lon,
                     seg.rdi, seg.speed_limit_kmh, str(damage_classes), seg.label, str(source),
+                    conf, hdg, now, expires,
                 ),
             )
             hid = int(cur.lastrowid)
         return {
             "id": hid,
             "created_at": now,
+            "last_seen_at": now,
+            "expires_at": expires,
             "scenario": str(scenario),
             "damage_classes": str(damage_classes),
             "source": str(source),
+            "report_count": 1,
+            "confidence": round(conf, 3),
+            "heading": hdg,
+            "clustered": False,
             **seg.to_dict(),
         }
 
+    def expire_stale_hazards(self, now_iso: str | None = None) -> int:
+        """TTL süresi dolmuş eski yol hasarlarını pasife alır (Issue #49)."""
+        ref = now_iso or self._now_iso()
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE road_hazards SET active = 0 WHERE active = 1 AND expires_at IS NOT NULL AND expires_at < ?",
+                (ref,),
+            )
+            return int(cur.rowcount)
+
     def list_hazards(self, scenario: str | None = None, active_only: bool = True, limit: int = 50) -> list[dict[str, Any]]:
+        if active_only:
+            self.expire_stale_hazards()
         q = "SELECT * FROM road_hazards WHERE 1=1"
         args: list[Any] = []
         if scenario:
