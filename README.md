@@ -60,9 +60,11 @@ scripts/
   check_thesis_consistency.py   Rapor–CSV–Test–Manifest otomatik tutarlılık denetleyicisi
   eval_*.py, fetch_*.py         Tüm tekrarlanabilir deney ve açık veri çekme betikleri
 figures/                        10 adet 300 DPI akademik şekil + 6 gerçek RDD2022 tespit karesi
-tests/                          121 birim ve API entegrasyon testi (GitHub Actions CI yeşil)
+tests/                          123 birim ve API entegrasyon testi (GitHub Actions CI yeşil)
 docs/
   kaynakca.bib                  26 akademik kaynağın BibTeX kayıtları
+  TEZ_RAPORU_TASLAK.md          v5 kodla %100 tutarlı tez raporu ve kısıtlar analizi
+  JURI_SAVUNMA_SENARYOSU.md     8 dakikalık canlı demo akışı ve jüri soru-cevap rehberi
 ```
 
 ---
@@ -81,7 +83,7 @@ python api.py
 # İsteğe bağlı ağır yapay zekâ ağırlıkları (Fine-Tuned BERTurk, YOLOv8s-RDD, PyTorch LSTM)
 pip install -r requirements-ai.txt
 
-# Tüm 121 birim ve API testi + tez tutarlılık denetimi
+# Tüm 123 birim ve API testi + tez tutarlılık denetimi
 python -m unittest discover -s tests -v
 python scripts/check_thesis_consistency.py
 ```

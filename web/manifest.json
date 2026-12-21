@@ -1,0 +1,19 @@
+{
+  "name": "Yörünge — Çok Modlu Akıllı EV Seyahat & Dashcam HUD",
+  "short_name": "Yörünge EV",
+  "description": "81 ilde 3B fiziksel EV rota optimizasyonu, BERTurk ABSA mola rehberi ve ONNX YOLOv8s aktif kamera yol hasarı asistanı.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a120f",
+  "theme_color": "#0f7a53",
+  "orientation": "any",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -496,10 +496,12 @@ class ONNXRoadDetector:
         Path(__file__).resolve().parents[1] / "web" / "assets" / "models" / "yolov8s_rdd_int8.onnx",
         Path(__file__).resolve().parents[1] / "web" / "assets" / "models" / "yolov8s_rdd.onnx",
     )
+    DEFAULT_SIGN_MODEL_PATH = Path(__file__).resolve().parents[1] / "web" / "assets" / "models" / "traffic_signs.onnx"
 
     def __init__(
         self,
         model_path: str | Path | None = None,
+        sign_model_path: str | Path | None = None,
         conf: float = 0.25,
         iou_nms: float = 0.45,
         imgsz: int = 640,
@@ -528,9 +530,18 @@ class ONNXRoadDetector:
             self.imgsz = int(shape[2])
         else:
             self.imgsz = int(imgsz)
+
+        # Opsiyonel trafik işareti (hız levhası) ONNX oturumu
+        sign_p = Path(sign_model_path) if sign_model_path else self.DEFAULT_SIGN_MODEL_PATH
+        self._sign_session = (
+            ort.InferenceSession(str(sign_p), providers=["CPUExecutionProvider"])
+            if sign_p.exists()
+            else None
+        )
+        self._sign_input_name = self._sign_session.get_inputs()[0].name if self._sign_session else None
         self.conf = float(conf)
         self.iou_nms = float(iou_nms)
-        self.name = f"onnx:{resolved.name}"
+        self.name = f"onnx:{resolved.name}" + ("+signs" if self._sign_session else "")
 
     @staticmethod
     def _nms_boxes(boxes: np.ndarray, scores: np.ndarray, iou_thresh: float) -> list[int]:

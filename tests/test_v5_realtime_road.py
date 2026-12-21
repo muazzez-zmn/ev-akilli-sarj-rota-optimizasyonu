@@ -274,6 +274,23 @@ class V5RealtimeAPITests(unittest.TestCase):
         self.assertEqual(r_js.status_code, 200)
         self.assertIn(b"speechSynthesis", r_js.data)
 
+    def test_pwa_manifest_and_service_worker_endpoints(self):
+        r_m = self.client.get("/manifest.json")
+        self.assertEqual(r_m.status_code, 200)
+        mf = r_m.get_json()
+        self.assertEqual(mf["display"], "standalone")
+        r_sw = self.client.get("/sw.js")
+        self.assertEqual(r_sw.status_code, 200)
+        self.assertIn(b"CACHE_NAME", r_sw.data)
+
+    def test_ocpi_live_station_status_endpoint(self):
+        r = self.client.get("/api/stations/live-status?scenario=istanbul-ankara&hour=18")
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(d["protocol"], "OCPI-2.2.1")
+        self.assertGreater(d["station_count"], 0)
+        self.assertIn(d["stations"][0]["status"], ("AVAILABLE", "CHARGING", "OUTOFORDER"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ from yolenerji.db import DEFAULT_DB_PATH, YolEnerjiDB
 from yolenerji.dynamic_route import TURKEY_CITIES, build_dynamic_network, estimate_corridor_temp
 from yolenerji.energy import BODIES, EnergyModel
 from yolenerji.explain import explain_pareto_choice, run_what_if
+from yolenerji.live_ocpi import get_stations_live_status
 from yolenerji.network import DEST, ORIGIN
 from yolenerji.nlp_absa import get_absa_analyzer
 from yolenerji.nlu_assistant import parse_turkish_query, tool_schema
@@ -156,6 +157,37 @@ def records(frame):
 @app.get("/")
 def index():
     return send_from_directory(WEB, "index.html")
+
+
+@app.get("/manifest.json")
+def pwa_manifest():
+    return send_from_directory(WEB, "manifest.json", mimetype="application/manifest+json")
+
+
+@app.get("/sw.js")
+def pwa_service_worker():
+    return send_from_directory(WEB, "sw.js", mimetype="application/javascript")
+
+
+@app.get("/api/stations/live-status")
+def stations_live_status():
+    """OCPI 2.2.1 uyumlu canlı veya ML-kalibreli şarj istasyonu soket müsaitlik durumu."""
+    scen = str(request.args.get("scenario", "istanbul-ankara")).strip()
+    origin_city = str(request.args.get("origin_city", "")).strip()
+    dest_city = str(request.args.get("dest_city", "")).strip()
+    raw_hour = request.args.get("hour")
+    hour = None if raw_hour in (None, "") else float(raw_hour)
+    if scen in scenario_names():
+        net = get_network(scen)
+    elif origin_city and dest_city:
+        try:
+            net = build_dynamic_network(origin_city, dest_city, use_osrm=False)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+    else:
+        net = get_network(scenario_names()[0])
+    waiting_obj, _ = get_waiting_model(str(request.args.get("waiting_model", "ml_nn")))
+    return jsonify(clean(get_stations_live_status(net.stations, waiting_obj, hour=hour)))
 
 
 @app.get("/api/config")
@@ -993,6 +1025,7 @@ def openapi_spec():
             "/api/detect-road-stream": {"post": {"summary": "Canlı kamera akışı düşük gecikmeli JSON tespit + çoklu kare takipçisi (v5 #46/#47)"}},
             "/api/hazards/lookahead": {"post": {"summary": "GPS + yön konisine göre 100–550 m ilerideki proaktif tehlike uyarısı (v5 #49)"}},
             "/api/closed-loop/evaluate": {"post": {"summary": "Canlı RDI segmentlerine göre dinamik SoC ve yeniden rotalama değerlendirmesi (v5 #50)"}},
+            "/api/stations/live-status": {"get": {"summary": "OCPI 2.2.1 uyumlu canlı veya ML-kalibreli istasyon soket müsaitliği"}},
             "/api/assistant": {"post": {"summary": "Nöro-Sembolik Türkçe NLU (niyet + OOD + 81-il/12-EV slot)"}},
             "/api/waiting-profile": {"get": {"summary": "24 saatlik ML bekleme eğrisi + P10/P90 Conformal bantları"}},
             "/api/provenance": {"get": {"summary": "SHA-256 veri manifest bütünlüğü ve AI arka uç denetimi"}},
