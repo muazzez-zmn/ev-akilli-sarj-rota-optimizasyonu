@@ -11,7 +11,7 @@
   // ---------------- STATE ----------------
   const state = {
     running: false,
-    source: 'sim_toros', // camera | sim_toros | sim_bolu | sim_night | video_file
+    source: 'real_rdd_video', // real_rdd_video | camera | sim_toros | sim_bolu | sim_night | video_file
     targetFps: 8,
     alertMode: 'all', // all | critical | mute
     roiTopY: 0.48,
@@ -642,6 +642,22 @@
         session_id: state.sessionId,
         roi_top_y: String(state.roiTopY),
       });
+      // Gerçek RDD2022 video akışında GPS'i aktif rota geometrisi boyunca ilerlet
+      if (state.source === 'real_rdd_video') {
+        const app = window.YorungeApp;
+        const geom = app?.getLastData()?.geometry || [];
+        const totalKm = app?.getLastData()?.meta?.route_km || 450;
+        if (geom.length >= 2) {
+          state.simTime += 0.25;
+          const frac = ((state.simTime * 0.015) % 0.85);
+          const idx = Math.min(geom.length - 2, Math.floor(frac * (geom.length - 1)));
+          state.gps.lat = geom[idx][0];
+          state.gps.lon = geom[idx][1];
+          state.gps.currentKm = frac * totalKm;
+          state.gps.speedKmh = 78;
+          updateMapVehicleMarker(state.gps.lat, state.gps.lon);
+        }
+      }
       const res = await fetch('/api/detect-road-stream?' + qs.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg' },
@@ -738,6 +754,14 @@
         el('live-source-select').value = 'sim_toros';
         state.source = 'sim_toros';
       }
+    } else if (state.source === 'real_rdd_video') {
+      video.srcObject = null;
+      video.src = '/assets/demo/rdd2022_real_dashcam.webm';
+      video.loop = true;
+      await video.play();
+      video.style.display = 'block';
+      simCanvas.style.display = 'none';
+      initSimScene('sim_toros');
     } else if (state.source === 'video_file') {
       const f = el('live-video-file')?.files?.[0];
       if (!f) {
