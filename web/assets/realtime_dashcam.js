@@ -152,9 +152,10 @@
   async function tryInitBrowserOnnx() {
     if (state.ortChecked) return state.ortSession;
     state.ortChecked = true;
+    if (typeof window.ort === 'undefined') return null;
     try {
       const head = await fetch('/assets/models/yolov8s_rdd.onnx', { method: 'HEAD' });
-      if (!head.ok || typeof window.ort === 'undefined') return null;
+      if (!head.ok) return null;
       const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
       state.ortSession = await window.ort.InferenceSession.create('/assets/models/yolov8s_rdd.onnx', {
         executionProviders: providers,
@@ -371,7 +372,8 @@
       });
       if (!r.ok) return;
       const res = await r.json();
-      const socTxt = (res.delta_kwh >= 0 ? '+' : '') + res.delta_kwh.toFixed(2) + ' kWh (-%' + res.delta_soc_pct.toFixed(1) + ' SoC)';
+      const socSign = res.delta_soc_pct > 0 ? '-' : '+';
+      const socTxt = (res.delta_kwh >= 0 ? '+' : '') + res.delta_kwh.toFixed(2) + ' kWh (' + socSign + '%' + Math.abs(res.delta_soc_pct).toFixed(1) + ' SoC)';
       if (el('live-soc-impact')) el('live-soc-impact').textContent = socTxt;
       if (el('hud-soc-impact')) el('hud-soc-impact').textContent = 'Varış ~%' + res.estimated_arrival_soc + ' (' + socTxt + ')';
       if (res.reroute_recommended) {
@@ -410,7 +412,7 @@
     ctx.fillRect(0, horizon, w, h - horizon);
 
     // Perspektif asfalt yol
-    ctx.fillStyle = isNight ? '#1b1f26' : '#4a4f55';
+    ctx.fillStyle = isNight ? '#1b1f26' : '#7a8088';
     ctx.beginPath();
     ctx.moveTo(w * 0.40, horizon);
     ctx.lineTo(w * 0.60, horizon);
@@ -452,49 +454,63 @@
     }
 
     // Yaklaşan gerçekçi yüksek kontrastlı çukur (D40) / çatlak (D20) nesneleri
-    if (state.simObjects.length < (isToros ? 3 : 2) && Math.random() < 0.06) {
+    const maxObjs = isToros ? 4 : 3;
+    if (state.simObjects.length < maxObjs && (state.simObjects.length < 2 || Math.random() < 0.09)) {
       state.simObjects.push({
-        z: 0.05,
-        laneOffset: (Math.random() - 0.5) * 0.46,
-        kind: isToros ? (Math.random() < 0.68 ? 'D40' : 'D20') : (Math.random() < 0.40 ? 'D40' : 'D10'),
+        z: 0.22 + Math.random() * 0.12,
+        laneOffset: (Math.random() - 0.5) * 0.44,
+        kind: isToros ? (Math.random() < 0.78 ? 'D40' : 'D20') : (Math.random() < 0.45 ? 'D40' : 'D20'),
       });
     }
 
     for (let i = state.simObjects.length - 1; i >= 0; i--) {
       const obj = state.simObjects[i];
-      obj.z += 0.015;
+      obj.z += 0.011;
       if (obj.z > 1.05) {
         state.simObjects.splice(i, 1);
         continue;
       }
       const p = obj.z * obj.z;
-      const y = horizon + 12 + p * (h - horizon - 18);
-      const roadHalfW = (w * 0.10) + p * (w * 0.36);
+      const y = horizon + 18 + p * (h - horizon - 22);
+      const roadHalfW = (w * 0.12) + p * (w * 0.36);
       const cx = w * 0.5 + obj.laneOffset * roadHalfW;
-      const rw = 16 + p * 74;
-      const rh = 7 + p * 34;
+      const rw = 36 + p * 125;
+      const rh = 16 + p * 56;
 
       if (obj.kind === 'D40') {
-        ctx.fillStyle = isNight ? '#050608' : '#111317';
-        ctx.strokeStyle = isNight ? '#525866' : '#f1f5f9';
-        ctx.lineWidth = 3;
+        // Yüksek kontrastlı derin çukur krateri + kırık asfalt kenarı
+        ctx.fillStyle = isNight ? '#040507' : '#0b0d11';
+        ctx.strokeStyle = isNight ? '#64748b' : '#f8fafc';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.ellipse(cx, y, rw * 0.55, rh * 0.55, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, y, rw * 0.58, rh * 0.58, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-      } else {
-        ctx.strokeStyle = isNight ? '#0a0c10' : '#0f172a';
-        ctx.lineWidth = 3;
+        // Çukur içi agregat / kenar kırıkları
+        ctx.strokeStyle = isNight ? '#475569' : '#e2e8f0';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(cx - rw * 0.6, y);
-        ctx.lineTo(cx - rw * 0.1, y + rh * 0.25);
-        ctx.lineTo(cx + rw * 0.55, y - rh * 0.15);
+        ctx.moveTo(cx - rw * 0.45, y - rh * 0.15);
+        ctx.lineTo(cx + rw * 0.40, y + rh * 0.20);
+        ctx.moveTo(cx - rw * 0.20, y + rh * 0.35);
+        ctx.lineTo(cx + rw * 0.30, y - rh * 0.30);
         ctx.stroke();
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1.5;
+      } else {
+        // Timsah çatlağı ağı (D20)
+        ctx.strokeStyle = isNight ? '#07090d' : '#090b0f';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(cx - rw * 0.55, y - 4);
-        ctx.lineTo(cx + rw * 0.45, y + 6);
+        ctx.moveTo(cx - rw * 0.65, y);
+        ctx.lineTo(cx - rw * 0.10, y + rh * 0.32);
+        ctx.lineTo(cx + rw * 0.60, y - rh * 0.22);
+        ctx.moveTo(cx - rw * 0.35, y - rh * 0.35);
+        ctx.lineTo(cx + rw * 0.35, y + rh * 0.35);
+        ctx.stroke();
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - rw * 0.55, y - 5);
+        ctx.lineTo(cx + rw * 0.45, y + 7);
         ctx.stroke();
       }
     }
@@ -810,6 +826,8 @@
 
   function openFullscreenHud() {
     state.isFullscreenHud = true;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
     const hud = el('dashcam-hud');
     if (hud) hud.style.display = 'flex';
     if (!state.running) startLiveMonitoring();
@@ -817,6 +835,8 @@
 
   function closeFullscreenHud() {
     state.isFullscreenHud = false;
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
     const hud = el('dashcam-hud');
     if (hud) hud.style.display = 'none';
   }
