@@ -6,3 +6,4 @@ data/stations/*_TR_????????.json
 data/yolenerji.db
 *.db
 *.sqlite3
+web/assets/models/*.onnx

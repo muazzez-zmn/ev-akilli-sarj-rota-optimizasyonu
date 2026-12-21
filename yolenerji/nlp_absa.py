@@ -518,15 +518,65 @@ class BERTurkABSA:
         )
 
 
-def get_absa_analyzer(backend: str = "lexicon", model_name: str | None = None):
-    """ABSA analizcisi döndürür: `'lexicon'` | `'berturk'` | `'auto'`."""
+_CACHED_TFIDF_ABSA: TfidfLinearABSA | None = None
+_CACHED_BERTURK_ABSA: BERTurkABSA | None = None
+
+
+def get_trained_tfidf_absa() -> TfidfLinearABSA:
+    """1.500 gerçek Türkçe Smart Tourism ABSA yorumuyla eğitilmiş TF-IDF + Softmax ML modelini döndürür (önbellekli)."""
+    global _CACHED_TFIDF_ABSA
+    if _CACHED_TFIDF_ABSA is not None:
+        return _CACHED_TFIDF_ABSA
+    import csv
+    from pathlib import Path
+
+    csv_path = Path(__file__).resolve().parents[1] / "data" / "nlp" / "smart_tourism_absa_1500.csv"
+    if not csv_path.exists():
+        raise FileNotFoundError(f"ABSA eğitim veri seti bulunamadı: {csv_path}")
+    texts, aspects, polarities = [], [], []
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            texts.append(row["text"])
+            aspects.append(row["aspect"])
+            polarities.append(row["polarity"])
+    model = TfidfLinearABSA(loss="softmax", max_features=3500, epochs=45, lr=0.08, seed=42)
+    model.fit(texts, aspects, polarities)
+    _CACHED_TFIDF_ABSA = model
+    return model
+
+
+def get_absa_analyzer(backend: str = "auto", model_name: str | None = None):
+    """ABSA analizcisi döndürür: `'auto'` | `'berturk'` | `'tfidf'` | `'lexicon'`.
+
+    `'auto'` öncelik sırası:
+      1. Yerel önbellekteki gerçek Fine-Tuned BERTurk (`Sengil/ABSA-Turkish-bert-based-small`)
+      2. 1.500 gerçek Türkçe yorumla eğitilmiş `TfidfLinearABSA` (Softmax ML)
+      3. Yalnızca veri seti yoksa `LexiconABSA` yedeği
+    """
+    global _CACHED_BERTURK_ABSA
     if backend == "lexicon":
         return LexiconABSA()
+    if backend == "tfidf":
+        return get_trained_tfidf_absa()
     if backend == "berturk":
-        return BERTurkABSA(model_name=model_name)
+        if model_name is None and _CACHED_BERTURK_ABSA is not None:
+            return _CACHED_BERTURK_ABSA
+        inst = BERTurkABSA(model_name=model_name)
+        if model_name is None:
+            _CACHED_BERTURK_ABSA = inst
+        return inst
     if backend == "auto":
         try:
-            return BERTurkABSA(model_name=model_name, local_files_only=True)
+            if model_name is None and _CACHED_BERTURK_ABSA is not None:
+                return _CACHED_BERTURK_ABSA
+            inst = BERTurkABSA(model_name=model_name, local_files_only=True)
+            if model_name is None:
+                _CACHED_BERTURK_ABSA = inst
+            return inst
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            return get_trained_tfidf_absa()
         except Exception:  # noqa: BLE001
             return LexiconABSA()
     raise ValueError(f"Geçersiz ABSA arka ucu: {backend!r}")

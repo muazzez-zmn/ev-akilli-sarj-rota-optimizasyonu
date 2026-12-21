@@ -439,14 +439,14 @@ def plan():
 
 @app.post("/api/analyze-review")
 def analyze_review():
-    """Türkçe mola/mekân yorumunu 5 boyutta ABSA ile analiz eder (v4 #23, #27)."""
+    """Türkçe mola/mekân yorumunu 5 boyutta gerçek ABSA (BERTurk / TF-IDF ML) ile analiz eder."""
     payload = request.get_json(silent=True) or {}
     text = str(payload.get("text", "")).strip()
     if not text:
         return jsonify({"error": "Analiz edilecek Türkçe yorum metni boş olamaz."}), 400
-    backend = str(payload.get("backend", "lexicon"))
-    if backend not in ("lexicon", "auto", "berturk"):
-        backend = "lexicon"
+    backend = str(payload.get("backend", "auto"))
+    if backend not in ("auto", "berturk", "tfidf", "lexicon"):
+        backend = "auto"
     try:
         analyzer = get_absa_analyzer(backend)
     except ImportError as exc:
@@ -457,25 +457,30 @@ def analyze_review():
 
 @app.post("/api/detect-road")
 def detect_road():
-    """Dashcam görüntüsü veya örnek sahnede yol hasarı + trafik işareti tespiti yapar (v4 #25–#27)."""
-    backend = "heuristic"
+    """Dashcam görüntüsü veya örnek sahnede gerçek YOLOv8s-RDD (ONNX/YOLO) ile yol hasarı + trafik işareti tespiti."""
+    backend = "auto"
     scenario = "istanbul-ankara"
     vehicle_key = "orta"
     sample_id = None
     image_bytes = None
+    explicit_backend = False
 
     if request.files and "file" in request.files:
         f = request.files["file"]
         image_bytes = f.read()
         scenario = str(request.form.get("scenario", scenario))
         vehicle_key = str(request.form.get("vehicle", vehicle_key))
-        backend = str(request.form.get("backend", backend))
+        if "backend" in request.form:
+            backend = str(request.form.get("backend", backend))
+            explicit_backend = True
     else:
         payload = request.get_json(silent=True) or {}
         sample_id = payload.get("sample_id")
         scenario = str(payload.get("scenario", scenario))
         vehicle_key = str(payload.get("vehicle", vehicle_key))
-        backend = str(payload.get("backend", backend))
+        if "backend" in payload:
+            backend = str(payload.get("backend", backend))
+            explicit_backend = True
         b64 = payload.get("image_base64")
         if b64:
             raw = str(b64).split(",", 1)[-1]
@@ -485,9 +490,11 @@ def detect_road():
                 return jsonify({"error": "Geçersiz base64 görüntü verisi."}), 400
 
     if backend not in ("heuristic", "onnx", "auto", "yolo"):
-        backend = "heuristic"
+        backend = "auto"
+    # Sentetik örnek sahnelerde (sample_id) özel backend istenmediyse deterministik sahne etiketlerini koru
+    effective_backend = "heuristic" if (sample_id and not image_bytes and not explicit_backend) else backend
     try:
-        detector = get_road_detector(backend)
+        detector = _get_cached_detector(effective_backend)
     except ImportError as exc:
         return jsonify({"error": str(exc)}), 400
 
@@ -564,9 +571,9 @@ def detect_road_batch():
             return jsonify({"error": "Bir kare 8 MB sınırını aşıyor."}), 400
         frames.append(raw)
 
-    backend = str(payload.get("backend", "heuristic"))
+    backend = str(payload.get("backend", "auto"))
     if backend not in ("heuristic", "onnx", "auto", "yolo"):
-        backend = "heuristic"
+        backend = "auto"
     try:
         start_km = float(payload.get("start_km", 0.0))
         end_km = float(payload.get("end_km", 50.0))
@@ -952,7 +959,7 @@ def create_review():
     poi_name = str(payload.get("poi_name", poi_id)).strip()
     if not text or not poi_id:
         return jsonify({"error": "poi_id ve text alanları zorunludur."}), 400
-    analysis = get_absa_analyzer("lexicon").analyze(text).to_dict()
+    analysis = get_absa_analyzer("auto").analyze(text).to_dict()
     rec = get_db().add_poi_review(
         poi_id=poi_id,
         poi_name=poi_name,
