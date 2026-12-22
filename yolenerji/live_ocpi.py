@@ -74,8 +74,11 @@ def get_stations_live_status(
             total_sockets = live["total"]
             st_source = "ocpi-live"
         else:
-            # Bekleme süresi yüksekse doluluk oranı artar (0 dk -> %15, 25+ dk -> %90)
-            occ_ratio = max(0.0, min(0.95, 0.15 + (est_wait / 30.0) * 0.80))
+            # M/M/c kuyruk teorisi doygunluk ilişkisi: rho = W_q / (W_q + S_mean / c)
+            # DC istasyon ortalama servis süresi ~28 dk, AC ~75 dk
+            mean_service_min = 28.0 if getattr(st, "dc", True) else 75.0
+            scale_min = max(4.0, mean_service_min / max(1, total_sockets))
+            occ_ratio = max(0.0, min(0.95, est_wait / (est_wait + scale_min)))
             occupied = min(total_sockets, int(round(total_sockets * occ_ratio)))
             ooo = 0
             avail = max(0, total_sockets - occupied - ooo)

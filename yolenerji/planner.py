@@ -169,7 +169,13 @@ def plan_trip(net, vehicle, soc0, waiting, params=Params(), vot=300.0, how="bala
     p = replace(params, co2_objective=(how != "comfort"), backup=(how == "robust"), eps_break=0.08,
                 **{k: max(getattr(params, k), v) for k, v in UI_EPS.items()})
 
-    analyzer = get_absa_analyzer(absa_backend) if (include_recommendations or how == "comfort") else None
+    if include_recommendations or how == "comfort":
+        try:
+            analyzer = get_absa_analyzer("tfidf" if absa_backend == "lexicon" else absa_backend)
+        except Exception:  # noqa: BLE001
+            analyzer = get_absa_analyzer("lexicon")
+    else:
+        analyzer = None
     station_scores, poi_map, sent_cache = (
         station_break_scores(active_net, profile=break_profile, analyzer=analyzer, ref_hour=p.depart_hour)
         if analyzer is not None else (None, {}, {})

@@ -37,7 +37,13 @@ from yolenerji.scenarios import load_network
 from yolenerji.search import Params
 from yolenerji.vehicle import PROFILES
 from yolenerji.waiting import SyntheticHourly
-from yolenerji.waiting_ml import GBDTWaitingModel, SequenceMLPWaiting, generate_acn_like_sessions, load_acn_sessions
+from yolenerji.waiting_ml import (
+    GBDTWaitingModel,
+    PyTorchLSTMWaiting,
+    SequenceMLPWaiting,
+    generate_acn_like_sessions,
+    load_acn_sessions,
+)
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -46,6 +52,7 @@ NETWORK_DIR = ROOT / "data" / "networks"
 _NETWORKS = {}
 _ML_WAITING = None
 _NN_WAITING = None
+_LSTM_WAITING = None
 _ML_DATA = None
 _DB: YolEnerjiDB | None = None
 _STREAM_TRACKERS: dict[str, RoadHazardTracker] = {}
@@ -94,14 +101,23 @@ def _acn_training_data():
 
 
 def get_waiting_model(kind: str):
-    """'synthetic', 'ml_gbdt' veya 'ml_nn' bekleme modelini döndürür (Split-Conformal kalibreli)."""
-    global _ML_WAITING, _NN_WAITING
+    """'synthetic', 'ml_gbdt', 'ml_nn' veya gerçek 'ml_lstm' (PyTorch LSTM) bekleme modelini döndürür."""
+    global _ML_WAITING, _NN_WAITING, _LSTM_WAITING
     if kind == "ml_gbdt":
         if _ML_WAITING is None:
             df = _acn_training_data()
             cut = int(len(df) * 0.85)
             _ML_WAITING = GBDTWaitingModel(n_estimators=40, learning_rate=0.10, max_depth=3).fit(df.iloc[:cut]).calibrate_conformal(df.iloc[cut:])
         return _ML_WAITING, "ml_gbdt"
+    if kind == "ml_lstm":
+        if _LSTM_WAITING is None:
+            try:
+                df = _acn_training_data()
+                cut = int(len(df) * 0.85)
+                _LSTM_WAITING = PyTorchLSTMWaiting(hidden_size=32, epochs=22, lr=0.008, batch_size=128).fit(df.iloc[:cut]).calibrate_conformal(df.iloc[cut:])
+            except ImportError:
+                return get_waiting_model("ml_nn")
+        return _LSTM_WAITING, "ml_lstm"
     if kind == "ml_nn":
         if _NN_WAITING is None:
             df = _acn_training_data()
@@ -214,8 +230,9 @@ def config():
         "modes": list(MODES),
         "waiting_models": [
             {"id": "synthetic", "label": "Sentetik Saatlik Profil"},
-            {"id": "ml_gbdt", "label": "ML Gradient Boosting (ACN-Data #9)"},
-            {"id": "ml_nn", "label": "ML Zaman Serisi Sinir Ağı (Lag-MLP #9)"},
+            {"id": "ml_gbdt", "label": "ML Gradient Boosting (GBDT + Conformal)"},
+            {"id": "ml_nn", "label": "ML Zaman Serisi Sinir Ağı (Lag-MLP + P10/P90)"},
+            {"id": "ml_lstm", "label": "PyTorch LSTM Derin Öğrenme (6K Boulder + P10/P90)"},
         ],
         "default_scenario": "istanbul-ankara" if "istanbul-ankara" in scenarios else (scenarios[0] if scenarios else None),
         "data_status": "dated snapshot",

@@ -306,6 +306,22 @@ def get_default_intent_classifier() -> NeuralIntentClassifier:
     if _DEFAULT_NEURAL_CLF is None:
         texts = [t for t, _ in _INTENT_TRAIN_SEEDS]
         labels = [y for _, y in _INTENT_TRAIN_SEEDS]
+        # Gerçek Türkçe Smart Tourism yorumlarından dengeli örneklerle analyze_review eğitimini zenginleştir
+        try:
+            import csv
+            from pathlib import Path
+            csv_path = Path(__file__).resolve().parents[1] / "data" / "nlp" / "smart_tourism_absa_1500.csv"
+            if csv_path.exists():
+                with csv_path.open("r", encoding="utf-8", newline="") as f:
+                    for idx, row in enumerate(csv.DictReader(f)):
+                        if idx >= 12:
+                            break
+                        snippet = str(row.get("text", "")).strip()[:140]
+                        if snippet:
+                            texts.append(f"Şu yorumu analiz et: {snippet}")
+                            labels.append("analyze_review")
+        except Exception:  # noqa: BLE001
+            pass
         _DEFAULT_NEURAL_CLF = NeuralIntentClassifier().fit(texts, labels)
     return _DEFAULT_NEURAL_CLF
 
